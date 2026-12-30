@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>VsgnCad</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AutoCAD.NET" Version="25.0.1" ExcludeAssets="runtime" Condition="'$(TargetFramework)' == 'net8.0-windows'" />
+    <PackageReference Include="AutoCAD.NET" Version="26.0.0" ExcludeAssets="runtime" Condition="'$(TargetFramework)' == 'net10.0-windows'" />
+  </ItemGroup>
+</Project>

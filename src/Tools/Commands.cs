@@ -15,7 +15,6 @@ namespace VsgnCad
         public const string ScaleCommand = "SCALE2P";
         public const string RemoveSolidsCommand = "REMOVESOLIDS";
 
-        [CommandMethod(UnitsCommand)]
         public void QuickUnits()
         {
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
@@ -47,7 +46,6 @@ namespace VsgnCad
             ed.WriteMessage("\nDrawing units: {0}\n", to.Name);
         }
 
-        [CommandMethod(ScaleCommand, CommandFlags.UsePickSet | CommandFlags.Redraw)]
         public void ScaleByTwoPoints()
         {
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
@@ -94,7 +92,6 @@ namespace VsgnCad
                 Converter.DistanceToString(current), Converter.DistanceToString(target.Value), factor);
         }
 
-        [CommandMethod(RemoveSolidsCommand)]
         public void RemoveSolids()
         {
             var doc = AcadApp.DocumentManager.MdiActiveDocument;
