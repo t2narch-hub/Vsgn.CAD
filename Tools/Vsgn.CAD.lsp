@@ -334,6 +334,8 @@
        (equal (vsgn:group 147 rec 0.09) (/ txt 2.0) 1e-6)
        (= (vsgn:group 271 rec 4) dec)
        (= (vsgn:group 73 rec 1) 0)
+       (assoc 340 rec)
+       (wcmatch (strcase (cdr (assoc 2 (entget (cdr (assoc 340 rec)))))) "STANDARD,STANDARD-DIM")
        (or fixed (equal (vsgn:group 40 rec 1.0) scl 1e-6))))
 
 (defun vsgn:dim-ok (/ old)
@@ -343,7 +345,8 @@
   (cond
     ((not (and txt asz scl)))
     ((not (snvalid name)) (set_tile "hint" "This style name is not valid."))
-    ((and old (not (vsgn:dim-same-p (entget old))))
+    ;; A name proposed by this tool is one of its own styles, which is brought up to date
+    ((and named old (not (vsgn:dim-same-p (entget old))))
      (set_tile "hint" "This name is used by a style with other settings. Enter another name."))
     (T (done_dialog 1))))
 
@@ -368,9 +371,10 @@
 ;; source: the picked dimension or the drawing, both with their overrides.
 ;; The new style starts as a copy, becomes current, gets its settings and is saved again.
 (defun vsgn:make-dim-style (source)
-  (vla-CopyFrom (vla-Add (vla-get-DimStyles (vsgn:doc)) name) source)
+  (if (null (tblobjname "DIMSTYLE" name))
+    (vla-CopyFrom (vla-Add (vla-get-DimStyles (vsgn:doc)) name) source))
   (command "_.-DIMSTYLE" "_Restore" name)
-  (setvar "DIMTXSTY" (vsgn:free-text-style (getvar "DIMTXSTY")))
+  (setvar "DIMTXSTY" (vsgn:free-text-style "Standard"))
   (setvar "DIMTXT" txt)
   (setvar "DIMASZ" asz)
   (if (not fixed) (setvar "DIMSCALE" scl))
@@ -427,7 +431,8 @@
      (mode_tile "text" 2)
      (if (= 1 (start_dialog))
        (progn
-         (if (null (tblobjname "DIMSTYLE" name))
+         (if (or (null (tblobjname "DIMSTYLE" name))
+                 (not (vsgn:dim-same-p (entget (tblobjname "DIMSTYLE" name)))))
            (vsgn:make-dim-style (if obj obj (vsgn:doc))))
          (command "_.-DIMSTYLE" "_Restore" name)
          (vsgn:make-dim-layer)
