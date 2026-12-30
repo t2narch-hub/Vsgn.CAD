@@ -4,7 +4,7 @@ Ribbon tools for AutoCAD 2025, 2026 and 2027. Installs per user, no admin rights
 
 ## Install or update
 
-1. Download `Vsgn.CAD.zip` from [Releases](https://github.com/t2narch-hub/Vsgn.CAD/releases/latest) and extract it.
+1. Sign in to GitHub, open the latest green run on `main` in [Actions](https://github.com/t2narch-hub/Vsgn.CAD/actions?query=branch%3Amain), download the `Vsgn.CAD` artifact and extract it.
 2. Close AutoCAD and run `Install.bat`.
 3. Start AutoCAD. Choose **Always Load** if asked.
 
@@ -22,4 +22,4 @@ After rescaling model space, check viewport scales and dimension text size.
 
 ## Build
 
-GitHub Actions builds every push. Pushing a `v*` tag publishes a release.
+GitHub Actions builds every push. Publishing a release on GitHub attaches `Vsgn.CAD.zip` to it.
