@@ -2,21 +2,21 @@
 
 Ribbon tools for AutoCAD 2025 and 2026. Installs per user by copying one folder. No admin rights, no installer, no registry changes, no internet access.
 
-## Install (once)
-
-1. Download [Vsgn.CAD.zip](https://github.com/t2narch-hub/Vsgn.CAD/releases/latest/download/Vsgn.CAD.zip) and extract it.
-2. Close AutoCAD. Delete any older `Vsgn.CAD.bundle`, then copy the new one into `%APPDATA%\Autodesk\ApplicationPlugins`.
-3. Start AutoCAD. Choose **Always Load** if asked.
-
-Do not use `C:\ProgramData`; bundles there may not load in AutoCAD 2026.
-
 ## Update
 
-1. Download [Vsgn.CAD.Tools.zip](https://github.com/t2narch-hub/Vsgn.CAD/releases/latest/download/Vsgn.CAD.Tools.zip) and extract it.
-2. Copy the `Tools` folder into `Vsgn.CAD.bundle` and replace the files. AutoCAD can stay open.
+1. Download [Vsgn.CAD.zip](https://github.com/t2narch-hub/Vsgn.CAD/releases/latest/download/Vsgn.CAD.zip) and extract it.
+2. Copy `Vsgn.CAD.bundle` into `%APPDATA%\Autodesk\ApplicationPlugins` and choose **Replace the files**. AutoCAD can stay open.
 3. Click **Reload** on the Vsgn.CAD tab.
 
-The Tools package holds only scripts, a ribbon file and icons.
+Do not delete the installed folder first: the download holds only scripts and icons, not the loader DLL.
+
+## First install on a new computer
+
+1. Close AutoCAD. Download the [full bundle](https://github.com/t2narch-hub/Vsgn.CAD/releases/download/v2.0.17/Vsgn.CAD.zip) (it includes the loader DLL), extract it and copy `Vsgn.CAD.bundle` into `%APPDATA%\Autodesk\ApplicationPlugins`.
+2. Start AutoCAD. Choose **Always Load** if asked.
+3. Do the update above.
+
+Do not use `C:\ProgramData`; bundles there may not load in AutoCAD 2026.
 
 ## Tools (Vsgn.CAD tab)
 

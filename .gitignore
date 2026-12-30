@@ -3,3 +3,4 @@ obj/
 dist/
 release/
 __pycache__/
+update/

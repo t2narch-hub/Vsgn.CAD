@@ -36,9 +36,17 @@ jobs:
           Copy-Item Tools $b -Recurse
           $xml = "$b/Tools/Ribbon.xml"
           (Get-Content $xml -Raw).Replace('version="dev"', "version=`"$env:VERSION`"") | Set-Content $xml -Encoding utf8NoBOM -NoNewline
-          Compress-Archive dist/* release/Vsgn.CAD.zip
-          Compress-Archive "$b/Tools" release/Vsgn.CAD.Tools.zip
-          if (Get-ChildItem "$b/Tools" -Recurse -Include *.dll, *.exe) { throw 'The Tools package must not contain binaries.' }
+          # The one download: the bundle folder with only the scripts, to copy over the installed one.
+          # The loader DLL is left out so updates hold no binaries and work while AutoCAD is open.
+          New-Item -ItemType Directory -Force update/Vsgn.CAD.bundle | Out-Null
+          Copy-Item "$b/Tools" update/Vsgn.CAD.bundle -Recurse
+          Compress-Archive update/* release/Vsgn.CAD.zip
+          if (Get-ChildItem update -Recurse -Include *.dll, *.exe) { throw 'The update package must not contain binaries.' }
+      - name: Keep the full bundle as a build artifact (for a new loader)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vsgn.CAD-full
+          path: dist/
       - name: Release
         if: github.ref == 'refs/heads/main'
         shell: pwsh
