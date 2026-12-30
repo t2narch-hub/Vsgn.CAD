@@ -19,6 +19,7 @@ internal static class Program
                     var tag = (light ? "light" : "dark") + "_" + (int)(scale * 100) + "_" + size;
                     Print("units_" + tag, icons.Units(size));
                     Print("scale_" + tag, icons.Scale(size));
+                    Print("dim_" + tag, icons.Dim(size));
                     Print("solids_" + tag, icons.RemoveSolids(size));
                     Print("reload_" + tag, ReloadIcon.Create(size, scale));
                 }

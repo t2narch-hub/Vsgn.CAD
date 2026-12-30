@@ -21,3 +21,19 @@ vsgn_solids : dialog {
   : text { key = "count"; width = 46; }
   ok_cancel;
 }
+
+vsgn_dim : dialog {
+  label = "Quick Dim Style";
+  : text { key = "target"; width = 50; }
+  : boxed_column {
+    label = "Size";
+    : edit_box { key = "text"; label = "Text size:"; edit_width = 12; allow_accept = true; }
+    : edit_box { key = "arrow"; label = "Arrow size:"; edit_width = 12; allow_accept = true; }
+    : edit_box { key = "scale"; label = "Overall scale:"; edit_width = 12; allow_accept = true; }
+    : text { key = "real"; width = 50; }
+  }
+  : edit_box { key = "name"; label = "Save as style:"; edit_width = 32; edit_limit = 200; }
+  : text { key = "layer"; width = 50; }
+  : text { key = "hint"; width = 60; }
+  ok_cancel;
+}

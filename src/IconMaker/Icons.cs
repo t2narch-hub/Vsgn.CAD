@@ -46,6 +46,16 @@ namespace VsgnCad
             foreach (var p in points) c.Ring(Blue, 1.7, p.X, p.Y, 3, 2);
         });
 
+        // Dimension with a large letter above the line
+        public ImageSource Dim(int size) => IconCanvas.Render(size, _scale, c =>
+        {
+            c.Line(_soft, 1, 3.5, 15.5, 3.5, 29.5);
+            c.Line(_soft, 1, 28.5, 15.5, 28.5, 29.5);
+            c.Line(Blue, 2, 9, 24, 23, 24);
+            c.Path("M4,24 L11,19.5 V28.5 Z M28,24 L21,19.5 V28.5 Z", null, 0, Blue);
+            c.Path("M10,17 L16,3 L22,17 M12.4,12 H19.6", _main, 2.2);
+        });
+
         // Solid fill with a delete cross
         public ImageSource RemoveSolids(int size) => IconCanvas.Render(size, _scale, c =>
         {

@@ -109,19 +109,30 @@ def reset(ins=6, q=(), pre=None, tile=1, ents=LINES, blocks=(), user=()):
     A.sv = {'INSUNITS': ins, 'CMDECHO': 1, 'CMDACTIVE': 0, 'TILEMODE': tile, 'LUNITS': 4}
     A.inp, A.pre, A.press, A.ents, A.blocks = list(q), pre, list(user), ents, list(blocks)
     A.cmds, A.out, A.deleted, A.off, A.dlg = [], [], [], set(), None
+    A.sv.update(DIMSTYLE='ISO-25', DIMTXT=2.5, DIMASZ=2.0, DIMSCALE=1.0, DIMLAYER='.', CLAYER='0')
+    A.dimstyles = {'ISO-25': {0: 'DIMSTYLE', 2: 'ISO-25', 40: 1.0, 41: 2.0, 140: 2.5, 142: 0.0, 176: 3, 340: ('STYLE', 'Romans')}}
+    A.styles = {'Romans': {0: 'STYLE', 2: 'Romans', 40: 0.0, 5: 'AB'}, 'Fixed': {0: 'STYLE', 2: 'Fixed', 40: 3.0, 5: 'AC'}}
+    A.moved = {}
     A.layers = [Lay('0', N, N, T), Lay('K', T, N, T), Lay('Z', N, T, N)]
 
 state = lambda: [(l.Lock, l.Freeze, l.LayerOn) for l in A.layers]
 layer = lambda n: next(l for l in A.layers if l.n == n)
-data = lambda e: A.ents.get(e) or next(b[2][e] for b in A.blocks if e in b[2])
+def record(t, n):
+    d = {'DIMSTYLE': A.dimstyles, 'STYLE': A.styles}[t]; return next(((t, k) for k in d if k.lower() == n.lower()), None)
+data = lambda e: {'DIMSTYLE': A.dimstyles, 'STYLE': A.styles}[e[0]][e[1]] if isinstance(e, tuple) else A.ents.get(e) or next(b[2][e] for b in A.blocks if e in b[2])
 
 def ssget(*a):
     if a and a[0] == '_I': return list(A.pre) if A.pre else None
+    if a and isinstance(a[0], list): A.filter = a[0]
     if a and a[0] == '_X':
         return [e for e, d in A.ents.items() if all(d[f[0]] == f[2] for f in a[1])] or None
     return A.inp.pop(0)
 def command(*a):
     if a[0] == '_.SCALE': A.cmds.append((a, state()))
+    elif a[0] == '_.-DIMSTYLE':
+        A.cmds.append(a)
+        if a[1] == '_Restore': assert a[2] in A.dimstyles; A.sv['DIMSTYLE'] = a[2]
+    else: raise AssertionError(a)
 def ask(*a): A.out.append(a[-1]); return A.inp.pop(0)
 def tblnext(t, *first):
     A.bi = 0 if first else A.bi + 1
@@ -139,7 +150,7 @@ def catch(f, args):
     try: return call(f, args)
     except PermissionError as e: return e
 def wcmatch(s, p):
-    one = lambda m: re.escape(m[1]) if m[1] else '.*' if m[2] else re.escape(m[3])
+    one = lambda m: re.escape(m[1]) if m[1] else '.*' if m[2] else r'\d' if m[3] == '#' else re.escape(m[3])
     return B(any(re.fullmatch(re.sub(r'`(.)|(\*)|(.)', one, q), s) for q in p.split(',')))
 
 def key(k): assert k in dialogs[A.dlg], (A.dlg, k); return k
@@ -175,13 +186,47 @@ F.update({
     'sssetfirst': lambda a, b: None, 'ssadd': lambda *a: a[1].append(a[0]) if a else [], 'sslength': len, 'ssname': lambda s, i: s[i],
     '1+': lambda x: x + 1, '1-': lambda x: x - 1, '-': lambda a, b: a - b, '/': lambda a, b: a / b, 'logand': lambda a, b: a & b,
     'equal': lambda a, b, f=0: B(abs(a - b) <= f if f else a == b), 'distance': math.dist, 'trans': lambda p, a, b: p,
-    'entget': lambda e: [[k, '.', v] for k, v in data(e).items()], 'entnext': entnext, 'tblnext': tblnext,
-    'tblsearch': lambda t, n: [[70, '.', 4 if layer(n).Lock == T else 0]],
+    'entget': lambda e, *apps: [[k, '.', v] for k, v in data(e).items()], 'entnext': entnext, 'tblnext': tblnext,
+    'tblsearch': lambda t, n: next(([[70, '.', (4 if l.Lock == T else 0) + (1 if l.Freeze == T else 0)]] for l in A.layers if l.n == n), None),
     'load_dialog': load_dialog, 'unload_dialog': lambda i: None, 'new_dialog': new_dialog, 'start_dialog': start_dialog,
     'done_dialog': lambda n: setattr(A, 'res', n), 'set_tile': lambda k, v: A.tiles.__setitem__(key(k), v),
     'get_tile': lambda k: A.tiles[key(k)], 'mode_tile': lambda k, m: (A.off.add if m == 1 else A.off.discard)(key(k)),
     'action_tile': lambda k, a: A.acts.__setitem__(key(k), a),
     'start_list': key, 'add_list': lambda s: None, 'end_list': lambda: None})
+class Dim:
+    def __init__(s, style='ISO-25', **sizes): s.style, s.sizes = style, sizes
+def size(name):
+    def get(e):
+        d = data(e)['dim']
+        if name not in d.sizes: raise PermissionError('no such property')
+        return d.sizes[name]
+    return get
+def add(kind, name):
+    if kind == 'layers': A.layers.append(Lay(name, N, N, T)); return A.layers[-1]
+    A.dimstyles[name] = {}; return name
+def copy_from(new, source):
+    A.source = source; st = data(source)['dim'].style if source != 1 else A.sv['DIMSTYLE']
+    A.dimstyles[new] = {**A.dimstyles[st], 2: new}
+def entmod(rec):
+    d = {r[0]: cdr(r) for r in rec}; A.dimstyles[d[2]] = d; return rec
+def entmake(rec):
+    d = {r[0]: cdr(r) for r in rec}; assert 5 not in d; A.styles[d[2]] = d; return rec
+def distof(s, m):
+    try: return float(s)
+    except ValueError: return None
+def set_color(l, c): l.color = c
+F.update({
+    'vla-get-dimstyles': lambda d: 'dimstyles', 'vla-get-layers': lambda d: Layers(), 'vla-add': lambda c, n: add('layers' if isinstance(c, Layers) else c, n),
+    'vla-copyfrom': copy_from, 'vla-put-color': set_color, 'vla-get-stylename': lambda e: data(e)['dim'].style,
+    'vla-get-textheight': size('text'), 'vla-get-arrowheadsize': size('arrow'), 'vla-get-scalefactor': size('scale'),
+    'vla-put-layer': lambda e, n: A.moved.__setitem__(e, n), 'tblobjname': record, 'entmod': entmod, 'entmake': entmake,
+    'subst': lambda new, old, l: [new if x is old else x for x in l], 'append': lambda a, b: a + b, 'reverse': lambda l: l[::-1],
+    'cons': lambda a, b: [a] + b if isinstance(b, list) else [a] if b is None else [a, '.', b],
+    'substr': lambda s, i, *n: s[i - 1:i - 1 + n[0]] if n else s[i - 1:], 'strlen': len, 'distof': distof, '*': lambda a, b: a * b,
+    'vl-string-subst': lambda n, o, s: s.replace(o, n, 1), 'snvalid': lambda n: B(n and not re.search(r'[<>/\\":;?*|,=`]', n)),
+    'vlr-command-reactor': lambda d, c: setattr(A, 'reactor', {r[0]: r[2] for r in c}) or 9, 'vlr-remove': lambda r: None})
+class Layers(list):
+    def __init__(s): super().__init__(A.layers)
 for p in ('Lock', 'Freeze', 'LayerOn'):
     F['vla-get-' + p.lower()] = lambda l, p=p: getattr(l, p)
     F['vla-put-' + p.lower()] = lambda l, v, p=p: setattr(l, p, v)
@@ -193,7 +238,7 @@ LAYERS = state()
 
 def run(name, **k):
     reset(**k); ev([S('c:' + name.lower())])
-    assert not A.inp and A.sv['CMDECHO'] == 1 and state() == LAYERS and env.get('*vsgn-dcl*') is None
+    assert not A.inp and A.sv['CMDECHO'] == 1 and state()[:3] == LAYERS and env.get('*vsgn-dcl*') is None
     text = ''.join(A.out); print(f'{name:13}', text.replace('\n', ' / ')); return text
 factor = lambda: A.cmds[0][0][-1]
 OK = ('accept', None); CANCEL = ('cancel', None)
@@ -223,6 +268,39 @@ run('REMOVESOLIDS', ents=E, blocks=BK, user=[('block', '0'), ('locked', '1'), OK
 run('REMOVESOLIDS', ents=E, blocks=BK, user=[CANCEL]); assert not A.deleted
 run('REMOVESOLIDS', ents={'h2': hatch('K')}, user=[('locked', '1'), OK]); assert A.deleted == ['h2']
 assert 'ALERT' in run('REMOVESOLIDS')
+
+# ---------- Quick Dim Style ----------
+def dim(lay='0', **k): return {0: 'DIMENSION', 8: lay, 410: 'Model', 'dim': Dim(**k)}
+D = {'d1': dim(text=2.5, arrow=2.0, scale=1.0), 'd2': dim('K', text=2.5, arrow=2.0, scale=1.0)}
+new = lambda: A.dimstyles[A.sv['DIMSTYLE']]
+run('QUICKDIM', ents=D, q=[['d1', 'd2']], user=[('text', '3,5'), ('arrow', '3'), ('scale', '100'), OK])
+assert A.sv['DIMSTYLE'] == 'ISO-25_T3.5_A3_S100' and (new()[140], new()[41], new()[40], new()[142]) == (3.5, 3, 100, 0), A.sv
+assert A.tiles['real'].endswith('text 350, arrow 300') and new()[176] == new()[178] == 256 and new()[340] == ('STYLE', 'Romans')
+assert A.source == 'd1' and A.moved == {'d1': 'VSGN-DIM'} and A.cmds[-1] == ('_.-DIMSTYLE', '_Apply', ['d1'], '')
+assert layer('VSGN-DIM').color == 1 and A.sv['DIMLAYER'] == 'VSGN-DIM' and A.dimstyles['ISO-25'][140] == 2.5
+# New dimensions only; the older commands use the layer too
+run('QUICKDIM', q=[None], user=[('text', '5'), OK])
+assert A.sv['DIMSTYLE'] == 'ISO-25_T5_A2' and A.source == 1 and not A.moved
+event = lambda n, c: call(A.reactor[n], [None, [c]])
+A.reactor = {r: f for r, f in ((':vlr-commandwillstart', 'vsgn:dim-start'), (':vlr-commandended', 'vsgn:dim-end'))}
+event(':vlr-commandwillstart', 'DIMLINEAR'); assert A.sv['CLAYER'] == 'VSGN-DIM'
+event(':vlr-commandended', 'ZOOM'); assert A.sv['CLAYER'] == 'VSGN-DIM'
+event(':vlr-commandended', 'DIMLINEAR'); assert A.sv['CLAYER'] == '0'
+event(':vlr-commandwillstart', 'LINE'); assert A.sv['CLAYER'] == '0'
+A.sv['DIMLAYER'] = '.'; event(':vlr-commandwillstart', 'DIMLINEAR'); assert A.sv['CLAYER'] == '0'
+# Bad input keeps the dialog open; a taken name needs another one
+run('QUICKDIM', q=[None], user=[('text', 'abc'), OK, ('text', '4'), ('name', 'ISO-25'), OK, ('name', 'a*b'), OK, ('name', 'My Dim'), OK])
+assert A.sv['DIMSTYLE'] == 'My Dim' and A.dimstyles['ISO-25'][140] == 2.5
+# Repeating it does not stack endings; missing property falls back to the current setting; annotative keeps its scale
+run('QUICKDIM', ents={'o': dim(style='ISO-25_T5_A2', text=5.0, scale=0.0)}, pre=['o'], user=[CANCEL]); assert not A.cmds
+assert A.tiles['name'] == 'ISO-25_T5_A2' and A.tiles['arrow'] == '2' and 'scale' in A.off
+# Ticks and a text style with a fixed height
+reset_old = reset
+def reset(**k): reset_old(**k); A.dimstyles['ISO-25'].update({142: 1.0, 340: ('STYLE', 'Fixed')})
+run('QUICKDIM', q=[None], user=[('arrow', '4'), OK])
+assert new()[142] == 4 and new()[340] == ('STYLE', 'Fixed-DIM') and A.styles['Fixed-DIM'][40] == 0 and A.styles['Fixed'][40] == 3
+reset = reset_old
+run('QUICKDIM', ents=D, q=[['d2']]); assert not A.cmds
 
 # ---------- Ribbon, script and icons fit together ----------
 missing = []

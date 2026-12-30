@@ -2,6 +2,7 @@
 ;;; QUICKUNITS   changes the drawing unit, with optional rescaling
 ;;; SCALE2P      scales objects by two picked points and an exact distance
 ;;; REMOVESOLIDS finds and deletes solid hatches
+;;; QUICKDIM     sets dimension text and arrow size, saved as a new current style on a red layer
 ;;; *vsgn-dir* (this folder, ending with /) is set by the loader.
 (vl-load-com)
 
@@ -270,5 +271,198 @@
          (princ (strcat "\n" (itoa deleted) " solid hatch(es) deleted, "
                         (itoa (- (length found) deleted)) " kept."))))))
   (vsgn:end))
+
+;; ---------- Quick Dim Style ----------
+
+(setq *vsgn-dim-layer* "VSGN-DIM")
+
+;; 2.5000 -> 2.5, whatever DIMZIN is
+(defun vsgn:num (v / s)
+  (setq s (rtos v 2 4))
+  (if (wcmatch s "*.*")
+    (progn
+      (while (= (substr s (strlen s)) "0") (setq s (substr s 1 (1- (strlen s)))))
+      (if (= (substr s (strlen s)) ".") (setq s (substr s 1 (1- (strlen s)))))))
+  s)
+
+;; Positive number from a dialog box, or nil. Accepts 2,5 as well as 2.5.
+(defun vsgn:tile-size (key / v)
+  (setq v (distof (vl-string-subst "." "," (get_tile key)) 2))
+  (if (and v (> v 0)) v))
+
+(defun vsgn:get-or (fun obj default / v)
+  (setq v (vl-catch-all-apply fun (list obj)))
+  (if (vl-catch-all-error-p v) default v))
+
+(defun vsgn:group (code rec default)
+  (if (assoc code rec) (cdr (assoc code rec)) default))
+
+(defun vsgn:set-group (code value rec)
+  (if (assoc code rec)
+    (subst (cons code value) (assoc code rec) rec)
+    (append rec (list (cons code value)))))
+
+;; Style name without the _T.._A.. ending that this tool adds
+(defun vsgn:dim-base (name / i base)
+  (setq i 2)
+  (while (and (null base) (< i (strlen name)))
+    (if (wcmatch (substr name i) "_T#*_A#*") (setq base (substr name 1 (1- i))))
+    (setq i (1+ i)))
+  (if base base name))
+
+;; Reads the sizes, shows the result and proposes a style name
+(defun vsgn:dim-update (/ k)
+  (setq txt (vsgn:tile-size "text")
+        asz (vsgn:tile-size "arrow"))
+  (if (not fixed) (setq scl (vsgn:tile-size "scale")))
+  (set_tile "hint" "")
+  (if (and txt asz scl)
+    (progn
+      (setq k (if fixed 1.0 scl))
+      (set_tile "real"
+        (if fixed "Annotative style: its scaling is kept."
+          (strcat "Height in the drawing: text " (vsgn:num (* txt k))
+                  ", arrow " (vsgn:num (* asz k)))))
+      (if (not named)
+        (set_tile "name"
+          (strcat base "_T" (vsgn:num txt) "_A" (vsgn:num asz)
+                  (if (or fixed (equal scl 1.0 1e-9)) "" (strcat "_S" (vsgn:num scl)))))))
+    (set_tile "real" "Enter numbers greater than 0.")))
+
+;; T when the existing style already has these sizes
+(defun vsgn:dim-same-p (rec)
+  (and (equal (vsgn:group 140 rec 0.18) txt 1e-6)
+       (equal (vsgn:group 41 rec 0.18) asz 1e-6)
+       (or fixed (equal (vsgn:group 40 rec 1.0) scl 1e-6))))
+
+(defun vsgn:dim-ok (/ old)
+  (vsgn:dim-update)
+  (setq name (get_tile "name")
+        old (tblobjname "DIMSTYLE" name))
+  (cond
+    ((not (and txt asz scl)))
+    ((not (snvalid name)) (set_tile "hint" "This style name is not valid."))
+    ((and old (not (vsgn:dim-same-p (entget old))))
+     (set_tile "hint" "This name is used by a style with other sizes. Enter another name."))
+    (T (done_dialog 1))))
+
+;; A text style with a fixed height ignores the dimension text size: use a copy without it
+(defun vsgn:free-text-style (style / rec new out)
+  (setq rec (entget (tblobjname "STYLE" style) '("ACAD")))
+  (if (equal (vsgn:group 40 rec 0.0) 0.0 1e-9)
+    style
+    (progn
+      (setq new (strcat style "-DIM"))
+      (if (null (tblobjname "STYLE" new))
+        (progn
+          (foreach g rec
+            (if (not (member (car g) '(-1 5 102 330 360)))
+              (setq out (cons (cond ((= (car g) 2) (cons 2 new))
+                                    ((= (car g) 40) (cons 40 0.0))
+                                    (T g))
+                              out))))
+          (entmake (reverse out))))
+      new)))
+
+;; source: the picked dimension or the drawing, both with their overrides
+(defun vsgn:make-dim-style (source / rec style)
+  (vla-CopyFrom (vla-Add (vla-get-DimStyles (vsgn:doc)) name) source)
+  (setq rec (entget (tblobjname "DIMSTYLE" name)))
+  (setq rec (vsgn:set-group 140 txt rec)
+        rec (vsgn:set-group 41 asz rec))
+  (if (not fixed) (setq rec (vsgn:set-group 40 scl rec)))
+  ;; Oblique ticks have their own size
+  (if (> (vsgn:group 142 rec 0.0) 0) (setq rec (vsgn:set-group 142 asz rec)))
+  ;; Lines and text take the layer colour
+  (foreach code '(176 177 178) (setq rec (vsgn:set-group code 256 rec)))
+  (if (assoc 340 rec)
+    (progn
+      (setq style (cdr (assoc 2 (entget (cdr (assoc 340 rec))))))
+      (setq rec (vsgn:set-group 340 (tblobjname "STYLE" (vsgn:free-text-style style)) rec))))
+  (entmod rec))
+
+(defun vsgn:make-dim-layer ()
+  (if (null (tblsearch "LAYER" *vsgn-dim-layer*))
+    (vla-put-Color (vla-Add (vla-get-Layers (vsgn:doc)) *vsgn-dim-layer*) 1)))
+
+(defun c:QUICKDIM (/ *error* all ss obj i base txt asz scl fixed named name)
+  (setq *error* vsgn:failed)
+  (vsgn:start)
+  (setq all (ssget "_I" '((0 . "*DIMENSION"))))
+  (sssetfirst nil nil)
+  (if (null all)
+    (progn
+      (princ "\nSelect dimensions to change, or press Enter for new dimensions only: ")
+      (setq all (ssget '((0 . "*DIMENSION"))))))
+  (if all (setq ss (vsgn:unlocked all)))
+  (cond
+    ((and all (= 0 (sslength ss)))
+     (princ "\nAll selected dimensions are on locked layers."))
+    ((vsgn:open-dialog "vsgn_dim")
+     (if ss (setq obj (vlax-ename->vla-object (ssname ss 0))))
+     (setq base (vsgn:dim-base (if obj (vla-get-StyleName obj) (getvar "DIMSTYLE")))
+           txt (if obj (vsgn:get-or 'vla-get-TextHeight obj (getvar "DIMTXT")) (getvar "DIMTXT"))
+           asz (if obj (vsgn:get-or 'vla-get-ArrowheadSize obj (getvar "DIMASZ")) (getvar "DIMASZ"))
+           scl (if obj (vsgn:get-or 'vla-get-ScaleFactor obj (getvar "DIMSCALE")) (getvar "DIMSCALE"))
+           fixed (equal scl 0.0 1e-9))
+     (set_tile "target"
+       (if ss (strcat (vsgn:plural (sslength ss) "dimension") " selected, and new dimensions")
+         "New dimensions only"))
+     (set_tile "text" (vsgn:num txt))
+     (set_tile "arrow" (vsgn:num asz))
+     (set_tile "scale" (if fixed "Annotative" (vsgn:num scl)))
+     (if fixed (mode_tile "scale" 1))
+     (set_tile "layer" (strcat "Layer: " *vsgn-dim-layer*))
+     (vsgn:dim-update)
+     (foreach key '("text" "arrow" "scale") (action_tile key "(vsgn:dim-update)"))
+     (action_tile "name" "(setq named T)")
+     (action_tile "accept" "(vsgn:dim-ok)")
+     (mode_tile "text" 2)
+     (if (= 1 (start_dialog))
+       (progn
+         (if (null (tblobjname "DIMSTYLE" name))
+           (vsgn:make-dim-style (if obj obj (vsgn:doc))))
+         (command "_.-DIMSTYLE" "_Restore" name)
+         (vsgn:make-dim-layer)
+         (setvar "DIMLAYER" *vsgn-dim-layer*)
+         (if ss
+           (progn
+             (command "_.-DIMSTYLE" "_Apply" ss "")
+             (setq i 0)
+             (repeat (sslength ss)
+               (vla-put-Layer (vlax-ename->vla-object (ssname ss i)) *vsgn-dim-layer*)
+               (setq i (1+ i)))
+             (princ (strcat "\n" (vsgn:plural (sslength ss) "dimension") " changed."))))
+         (princ (strcat "\nCurrent dimension style: " name ". New dimensions go on layer "
+                        *vsgn-dim-layer* "."))))))
+  (vsgn:end))
+
+;; DIMLAYER only works for the DIM command. This does the same for the older dimension commands,
+;; and only in drawings where QUICKDIM has set DIMLAYER.
+(setq *vsgn-dim-commands*
+  '("DIMLINEAR" "DIMALIGNED" "DIMANGULAR" "DIMRADIUS" "DIMDIAMETER" "DIMARC" "DIMORDINATE"
+    "DIMJOGGED" "DIMCONTINUE" "DIMBASELINE" "QDIM"))
+
+(defun vsgn:dim-start (reactor args / layer)
+  (if (and (member (strcase (car args)) *vsgn-dim-commands*)
+           (= (strcase (getvar "DIMLAYER")) *vsgn-dim-layer*)
+           (/= (strcase (getvar "CLAYER")) *vsgn-dim-layer*)
+           (setq layer (tblsearch "LAYER" *vsgn-dim-layer*))
+           (= 0 (logand 1 (cdr (assoc 70 layer))))) ; A frozen layer cannot be current
+    (progn (setq *vsgn-clayer* (getvar "CLAYER"))
+           (setvar "CLAYER" *vsgn-dim-layer*))))
+
+(defun vsgn:dim-end (reactor args)
+  (if (and *vsgn-clayer* (member (strcase (car args)) *vsgn-dim-commands*))
+    (progn (setvar "CLAYER" *vsgn-clayer*)
+           (setq *vsgn-clayer* nil))))
+
+(if *vsgn-dim-reactor* (vlr-remove *vsgn-dim-reactor*)) ; Loaded again by Reload
+(setq *vsgn-dim-reactor*
+  (vlr-command-reactor nil
+    '((:vlr-commandWillStart . vsgn:dim-start)
+      (:vlr-commandEnded . vsgn:dim-end)
+      (:vlr-commandCancelled . vsgn:dim-end)
+      (:vlr-commandFailed . vsgn:dim-end))))
 
 (princ)

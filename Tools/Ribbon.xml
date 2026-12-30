@@ -9,6 +9,11 @@
       summary="Scales objects so that a picked distance matches an exact value."
       details="Select objects, pick two points, then enter the correct distance. The first point stays in place." />
   </Panel>
+  <Panel title="Dimensions">
+    <Button command="QUICKDIM" icon="dim" text="Quick|Dim Style" title="Quick Dim Style"
+      summary="Sets dimension text and arrow size without opening the Dimension Style Manager."
+      details="Changes the selected dimensions and all new ones. The sizes are saved as a new style and made current, and the dimensions go on layer VSGN-DIM (red when first created)." />
+  </Panel>
   <Panel title="Cleanup">
     <Button command="REMOVESOLIDS" icon="solids" text="Remove|Solids" title="Remove Solids"
       summary="Finds and deletes solid hatches in the current drawing."
