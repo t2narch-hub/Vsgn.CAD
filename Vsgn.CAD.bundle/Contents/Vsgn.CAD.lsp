@@ -1,32 +1,32 @@
-;;; T2Tools 1.0.0
+;;; Vsgn.CAD 1.0.1
 ;;; DONVI : doi don vi ban ve (INSUNITS), tuy chon scale doi tuong theo
 ;;; SC2P  : pick 2 diem, nhap kich thuoc dung, scale doi tuong da chon
 ;;; Chu trong file de khong dau de moi doi AutoCAD doc dung.
 (vl-load-com)
 
 ;; (keyword  INSUNITS  so mm trong 1 don vi  ten)
-(setq *t2-units*
+(setq *vsgn-units*
   '(("MM"   4 1.0    "mm")
     ("Cm"   5 10.0   "cm")
     ("Met"  6 1000.0 "m")
     ("Inch" 1 25.4   "inch")
     ("Feet" 2 304.8  "feet")))
 
-(defun t2:doc () (vla-get-ActiveDocument (vlax-get-acad-object)))
+(defun vsgn:doc () (vla-get-ActiveDocument (vlax-get-acad-object)))
 
-(defun t2:unit-by-code (code / r)
-  (foreach u *t2-units* (if (= (cadr u) code) (setq r u)))
+(defun vsgn:unit-by-code (code / r)
+  (foreach u *vsgn-units* (if (= (cadr u) code) (setq r u)))
   r)
 
-(defun t2:ask-unit (msg)
+(defun vsgn:ask-unit (msg)
   (initget "MM Cm Met Inch Feet")
-  (assoc (getkword (strcat "\n" msg " [MM/Cm/Met/Inch/Feet]: ")) *t2-units*))
+  (assoc (getkword (strcat "\n" msg " [MM/Cm/Met/Inch/Feet]: ")) *vsgn-units*))
 
-(defun t2:finish-command ()
+(defun vsgn:finish-command ()
   (while (> (getvar "CMDACTIVE") 0) (command "")))
 
 ;; Bat, tan bang, mo khoa moi layer; tra ve trang thai cu
-(defun t2:open-layers (doc / saved)
+(defun vsgn:open-layers (doc / saved)
   (vlax-for lay (vla-get-Layers doc)
     (if (or (= (vla-get-Lock lay) :vlax-true)
             (= (vla-get-Freeze lay) :vlax-true)
@@ -40,14 +40,14 @@
         (vla-put-LayerOn lay :vlax-true))))
   saved)
 
-(defun t2:restore-layers (saved)
+(defun vsgn:restore-layers (saved)
   (foreach s saved
     (vla-put-LayerOn (car s) (cadddr s))
     (if (= (caddr s) :vlax-true) (vla-put-Freeze (car s) :vlax-true))
     (vla-put-Lock (car s) (cadr s))))
 
 ;; Bo doi tuong nam tren layer khoa
-(defun t2:unlocked (ss / out i e)
+(defun vsgn:unlocked (ss / out i e)
   (setq out (ssadd) i 0)
   (repeat (sslength ss)
     (setq e (ssname ss i) i (1+ i))
@@ -56,9 +56,9 @@
   out)
 
 (defun c:DONVI (/ *error* doc echo saved cur src new ans k ss)
-  (setq doc (t2:doc) echo (getvar "CMDECHO"))
+  (setq doc (vsgn:doc) echo (getvar "CMDECHO"))
   (defun *error* (msg)
-    (if saved (t2:restore-layers saved))
+    (if saved (vsgn:restore-layers saved))
     (setvar "CMDECHO" echo)
     (vla-EndUndoMark doc)
     (if (not (wcmatch (strcase msg) "*CANCEL*,*QUIT*,*EXIT*"))
@@ -66,12 +66,12 @@
     (princ))
   (vla-StartUndoMark doc)
   (setvar "CMDECHO" 0)
-  (setq cur (t2:unit-by-code (getvar "INSUNITS")))
+  (setq cur (vsgn:unit-by-code (getvar "INSUNITS")))
   (princ (strcat "\nDon vi hien tai: "
                  (cond (cur (cadddr cur))
                        ((= 0 (getvar "INSUNITS")) "chua dat (unitless)")
                        (t (strcat "INSUNITS = " (itoa (getvar "INSUNITS")))))))
-  (setq new (t2:ask-unit "Chon don vi moi"))
+  (setq new (vsgn:ask-unit "Chon don vi moi"))
   (if new
     (progn
       (if (not (equal cur new))
@@ -82,7 +82,7 @@
         ((and (= ans "Co") (= 0 (getvar "TILEMODE")))
          (princ "\nHay chuyen sang tab Model roi chay lai. Chua thay doi gi."))
         ((and (= ans "Co")
-              (null (setq src (if cur cur (t2:ask-unit "Ban ve dang duoc ve theo don vi nao")))))
+              (null (setq src (if cur cur (vsgn:ask-unit "Ban ve dang duoc ve theo don vi nao")))))
          (princ "\nChua chon don vi goc. Chua thay doi gi."))
         (t
          (if (= ans "Co")
@@ -91,11 +91,11 @@
              (if (and (not (equal k 1.0 1e-12))
                       (setq ss (ssget "_X" '((410 . "Model")))))
                (progn
-                 (setq saved (t2:open-layers doc))
+                 (setq saved (vsgn:open-layers doc))
                  (sssetfirst nil nil)
                  (command "_.SCALE" ss "" "_non" (trans '(0.0 0.0 0.0) 0 1) k)
-                 (t2:finish-command)
-                 (t2:restore-layers saved)
+                 (vsgn:finish-command)
+                 (vsgn:restore-layers saved)
                  (setq saved nil)
                  (princ (strcat "\nDa scale " (itoa (sslength ss))
                                 " doi tuong, he so " (rtos k 2 8)
@@ -112,7 +112,7 @@
   (princ))
 
 (defun c:SC2P (/ *error* doc echo all ss p1 p2 old new)
-  (setq doc (t2:doc) echo (getvar "CMDECHO"))
+  (setq doc (vsgn:doc) echo (getvar "CMDECHO"))
   (defun *error* (msg)
     (setvar "CMDECHO" echo)
     (vla-EndUndoMark doc)
@@ -124,7 +124,7 @@
   (setq all (ssget "_I"))
   (if (null all)
     (progn (princ "\nChon doi tuong can scale: ") (setq all (ssget))))
-  (if all (setq ss (t2:unlocked all)))
+  (if all (setq ss (vsgn:unlocked all)))
   (cond
     ((null all) (princ "\nChua chon doi tuong."))
     ((= 0 (sslength ss)) (princ "\nTat ca doi tuong deu nam tren layer khoa."))
@@ -146,7 +146,7 @@
              (setq new (getdist (strcat "\nKich thuoc hien tai = " (rtos old)
                                         ". Nhap kich thuoc dung: ")))
              (command "_.SCALE" ss "" "_non" p1 (/ new old))
-             (t2:finish-command)
+             (vsgn:finish-command)
              (princ (strcat "\nDa scale " (itoa (sslength ss)) " doi tuong: "
                             (rtos old) " -> " (rtos new)
                             " (he so " (rtos (/ new old) 2 8) ")"))))))))
@@ -154,5 +154,5 @@
   (vla-EndUndoMark doc)
   (princ))
 
-(princ "\nT2Tools da load. Lenh: DONVI, SC2P")
+(princ "\nVsgn.CAD da load. Lenh: DONVI, SC2P")
 (princ)

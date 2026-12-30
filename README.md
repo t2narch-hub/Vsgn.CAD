@@ -5,10 +5,11 @@ Bộ tool cho AutoCAD, viết bằng AutoLISP. Cài vào thư mục của user, 
 ## Cài đặt / cập nhật
 
 1. Trên trang repo, bấm **Code > Download ZIP** rồi giải nén.
-2. Copy thư mục `T2Tools.bundle` vào `%APPDATA%\Autodesk\ApplicationPlugins` (chưa có thì tạo mới, đã có bản cũ thì chép đè).
-3. Mở lại AutoCAD. Nếu được hỏi về bảo mật, chọn **Always Load**.
+2. Copy thư mục `Vsgn.CAD.bundle` vào `%APPDATA%\Autodesk\ApplicationPlugins` (chưa có thì tạo mới, đã có bản cũ thì chép đè).
+3. Nếu từng cài bản tên cũ, xóa thư mục `T2Tools.bundle` ở cùng chỗ đó.
+4. Mở lại AutoCAD. Nếu được hỏi về bảo mật, chọn **Always Load**.
 
-Command line hiện `T2Tools da load` là được.
+Command line hiện `Vsgn.CAD da load` là được.
 
 ## Lệnh
 
