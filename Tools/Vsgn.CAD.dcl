@@ -33,7 +33,7 @@ vsgn_dim : dialog {
     : text { key = "real"; width = 50; }
   }
   : popup_list { key = "precision"; label = "Unit precision:"; edit_width = 14; }
-  : text { value = "Standard text style, aligned with the dimension line. Architectural tick."; }
+  : text { value = "Arial text, aligned with the dimension line. Architectural tick."; }
   : edit_box { key = "name"; label = "Save as style:"; edit_width = 32; edit_limit = 200; }
   : text { key = "layer"; width = 50; }
   : text { key = "hint"; width = 60; }

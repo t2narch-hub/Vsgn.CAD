@@ -212,6 +212,7 @@ def size(name):
     return get
 def add(kind, name):
     if kind == 'layers': A.layers.append(Lay(name, N, N, T)); return A.layers[-1]
+    if kind == 'styles': A.styles.setdefault(name, {0: 'STYLE', 2: name, 40: 3.0}); return name
     A.dimstyles[name] = {}; return name
 def copy_from(new, source):
     A.source = source; st = data(source)['dim'].style if source != 1 else A.sv['DIMSTYLE']
@@ -228,6 +229,7 @@ F.update({
     'vla-get-dimstyles': lambda d: 'dimstyles', 'vla-get-layers': lambda d: Layers(), 'vla-add': lambda c, n: add('layers' if isinstance(c, Layers) else c, n),
     'vla-copyfrom': copy_from, 'vla-put-color': set_color, 'vla-get-stylename': lambda e: data(e)['dim'].style,
     'vla-get-textheight': size('text'), 'vla-get-arrowheadsize': size('arrow'), 'vla-get-scalefactor': size('scale'), 'vla-get-primaryunitsprecision': size('dec'),
+    'vla-get-textstyles': lambda d: 'styles', 'vla-setfont': lambda st, f, b, i, c, pf: A.styles[st].update(font=f), 'vla-put-height': lambda st, h: A.styles[st].update({40: h}),
     'vla-put-layer': lambda e, n: A.moved.__setitem__(e, n), 'tblobjname': record, 'entmod': entmod, 'entmake': entmake,
     'subst': lambda new, old, l: [new if x is old else x for x in l], 'append': lambda a, b: a + b, 'reverse': lambda l: l[::-1],
     'cons': lambda a, b: [a] + b if isinstance(b, list) else [a] if b is None else [a, '.', b],
@@ -285,7 +287,7 @@ new = lambda: A.dimstyles[A.sv['DIMSTYLE']]
 run('QUICKDIM', ents=D, q=[['d1', 'd2']], user=[('text', '3,5'), ('scale', '100'), ('precision', '0'), OK])
 assert A.sv['DIMSTYLE'] == 'ISO-25_T3.5_A1.75_P0_S100', A.sv['DIMSTYLE']
 assert {v: new()[c] for v, c in DIMVARS.items()} == dict(DIMTXT=3.5, DIMASZ=1.75, DIMSCALE=100, DIMGAP=1.75, DIMTIH=0, DIMTOH=0,
-    DIMTSZ=0, DIMSAH=0, DIMBLK='_ARCHTICK', DIMDEC=0, DIMCLRD=256, DIMCLRE=256, DIMCLRT=256, DIMTXSTY=('STYLE', 'Standard'))
+    DIMTSZ=0, DIMSAH=0, DIMBLK='_ARCHTICK', DIMDEC=0, DIMCLRD=256, DIMCLRE=256, DIMCLRT=256, DIMTXSTY=('STYLE', 'VSGN-ARIAL'))
 assert A.tiles['real'].endswith('text 350, tick 175')
 assert A.source == 'd1' and A.moved == {'d1': 'VSGN-DIM'} and A.cmds[-1] == ('_.-DIMSTYLE', '_Apply', ['d1'], '')
 assert layer('VSGN-DIM').color == 1 and A.sv['DIMLAYER'] == 'VSGN-DIM' and A.dimstyles['ISO-25'][140] == 2.5
@@ -310,11 +312,11 @@ reset_old = reset
 def reset(**k): reset_old(**k); A.dimstyles['ISO-25'].update({142: 1.0}); A.styles['Standard'][40] = 3.0
 # A typed tick size stays when the text size changes afterwards
 run('QUICKDIM', q=[None], user=[('arrow', '4'), ('text', '6'), OK])
-assert new()[41] == 4 and new()[140] == 6 and new()[142] == 0 and new()[340] == ('STYLE', 'Standard-DIM') and A.styles['Standard-DIM'][40] == 0 and A.styles['Standard'][40] == 3
+assert new()[41] == 4 and new()[140] == 6 and new()[142] == 0 and new()[340] == ('STYLE', 'VSGN-ARIAL') and A.styles['VSGN-ARIAL'] == {0: 'STYLE', 2: 'VSGN-ARIAL', 40: 0.0, 'font': 'Arial'} and A.styles['Standard'][40] == 3
 # An earlier style of this tool with the same proposed name is updated, not refused
 def reset(**k): reset_old(**k); A.dimstyles['ISO-25_T5_A2.5_P2'] = {**A.dimstyles['ISO-25'], 2: 'ISO-25_T5_A2.5_P2', 140: 5.0}; A.source = None
 run('QUICKDIM', q=[None], user=[('text', '5'), OK])
-assert A.source is None and A.sv['DIMSTYLE'] == 'ISO-25_T5_A2.5_P2' and new()[340] == ('STYLE', 'Standard') and new()[147] == 2.5
+assert A.source is None and A.sv['DIMSTYLE'] == 'ISO-25_T5_A2.5_P2' and new()[340] == ('STYLE', 'VSGN-ARIAL') and new()[147] == 2.5
 reset = reset_old
 run('QUICKDIM', ents=D, q=[['d2']]); assert not A.cmds
 

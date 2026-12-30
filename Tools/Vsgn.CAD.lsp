@@ -274,7 +274,8 @@
 
 ;; ---------- Quick Dim Style ----------
 
-(setq *vsgn-dim-layer* "VSGN-DIM")
+(setq *vsgn-dim-layer* "VSGN-DIM"
+      *vsgn-dim-font* "VSGN-ARIAL")
 
 ;; 2.5000 -> 2.5, whatever DIMZIN is
 (defun vsgn:num (v / s)
@@ -335,7 +336,7 @@
        (= (vsgn:group 271 rec 4) dec)
        (= (vsgn:group 73 rec 1) 0)
        (assoc 340 rec)
-       (wcmatch (strcase (cdr (assoc 2 (entget (cdr (assoc 340 rec)))))) "STANDARD,STANDARD-DIM")
+       (= (strcase (cdr (assoc 2 (entget (cdr (assoc 340 rec)))))) *vsgn-dim-font*)
        (or fixed (equal (vsgn:group 40 rec 1.0) scl 1e-6))))
 
 (defun vsgn:dim-ok (/ old)
@@ -350,23 +351,13 @@
      (set_tile "hint" "This name is used by a style with other settings. Enter another name."))
     (T (done_dialog 1))))
 
-;; A text style with a fixed height ignores the dimension text size: use a copy without it
-(defun vsgn:free-text-style (style / rec new out)
-  (setq rec (entget (tblobjname "STYLE" style) '("ACAD")))
-  (if (equal (vsgn:group 40 rec 0.0) 0.0 1e-9)
-    style
-    (progn
-      (setq new (strcat style "-DIM"))
-      (if (null (tblobjname "STYLE" new))
-        (progn
-          (foreach g rec
-            (if (not (member (car g) '(-1 5 102 330 360)))
-              (setq out (cons (cond ((= (car g) 2) (cons 2 new))
-                                    ((= (car g) 40) (cons 40 0.0))
-                                    (T g))
-                              out))))
-          (entmake (reverse out))))
-      new)))
+;; Own text style, so that the drawing's other text keeps its font.
+;; Height 0 lets the dimension style set the text size.
+(defun vsgn:arial-style (/ style)
+  (setq style (vla-Add (vla-get-TextStyles (vsgn:doc)) *vsgn-dim-font*))
+  (vla-SetFont style "Arial" :vlax-false :vlax-false 0 34)
+  (vla-put-Height style 0.0)
+  *vsgn-dim-font*)
 
 ;; source: the picked dimension or the drawing, both with their overrides.
 ;; The new style starts as a copy, becomes current, gets its settings and is saved again.
@@ -374,7 +365,7 @@
   (if (null (tblobjname "DIMSTYLE" name))
     (vla-CopyFrom (vla-Add (vla-get-DimStyles (vsgn:doc)) name) source))
   (command "_.-DIMSTYLE" "_Restore" name)
-  (setvar "DIMTXSTY" (vsgn:free-text-style "Standard"))
+  (setvar "DIMTXSTY" (vsgn:arial-style))
   (setvar "DIMTXT" txt)
   (setvar "DIMASZ" asz)
   (if (not fixed) (setvar "DIMSCALE" scl))
