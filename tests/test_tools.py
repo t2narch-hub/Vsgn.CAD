@@ -110,7 +110,7 @@ def reset(ins=6, q=(), pre=None, tile=1, ents=LINES, blocks=(), user=()):
     A.sv = {'INSUNITS': ins, 'CMDECHO': 1, 'CMDACTIVE': 0, 'TILEMODE': tile, 'LUNITS': 4}
     A.inp, A.pre, A.press, A.ents, A.blocks = list(q), pre, list(user), ents, list(blocks)
     A.cmds, A.out, A.deleted, A.off, A.dlg = [], [], [], set(), None
-    A.sv.update(DIMSTYLE='ISO-25', DIMTXT=2.5, DIMASZ=2.0, DIMSCALE=1.0, DIMLAYER='.', CLAYER='0', DIMDEC=2, DIMTXSTY='Romans')
+    A.sv.update(DIMSTYLE='ISO-25', DIMTXT=2.5, DIMASZ=2.0, DIMSCALE=1.0, DIMLAYER='.', CLAYER='0', DIMDEC=2, DIMTXSTY='Romans', DIMANNO=0, DIMTSZ=0.0, DIMBLK='')
     A.dimstyles = {'ISO-25': {0: 'DIMSTYLE', 2: 'ISO-25', 40: 1.0, 41: 2.0, 140: 2.5, 142: 0.0, 73: 1, 176: 3, 271: 2, 340: ('STYLE', 'Romans')}}
     A.styles = {'Standard': {0: 'STYLE', 2: 'Standard', 40: 0.0, 5: 'AA'}, 'Romans': {0: 'STYLE', 2: 'Romans', 40: 0.0, 5: 'AB'}, 'Fixed': {0: 'STYLE', 2: 'Fixed', 40: 3.0, 5: 'AC'}}
     A.moved = {}
@@ -120,7 +120,7 @@ state = lambda: [(l.Lock, l.Freeze, l.LayerOn) for l in A.layers]
 layer = lambda n: next(l for l in A.layers if l.n == n)
 def record(t, n):
     d = {'DIMSTYLE': A.dimstyles, 'STYLE': A.styles}[t]; return next(((t, k) for k in d if k.lower() == n.lower()), None)
-data = lambda e: {'DIMSTYLE': A.dimstyles, 'STYLE': A.styles}[e[0]][e[1]] if isinstance(e, tuple) else A.ents.get(e) or next(b[2][e] for b in A.blocks if e in b[2])
+data = lambda e: {'DIMSTYLE': A.dimstyles, 'STYLE': A.styles, 'BLOCK': {e[1]: {2: e[1]}}}[e[0]][e[1]] if isinstance(e, tuple) else A.ents.get(e) or next(b[2][e] for b in A.blocks if e in b[2])
 
 def ssget(*a):
     if a and a[0] == '_I': return list(A.pre) if A.pre else None
@@ -135,10 +135,10 @@ def command(*a):
         if a[1] == '_Restore':
             A.sv['DIMSTYLE'] = a[2]
             for v, c in DIMVARS.items():
-                if c in A.dimstyles[a[2]]: A.sv[v] = A.dimstyles[a[2]][c][1] if c == 340 else A.dimstyles[a[2]][c]
+                if c in A.dimstyles[a[2]]: A.sv[v] = A.dimstyles[a[2]][c][1] if c in (340, 342) else A.dimstyles[a[2]][c]
         if a[1] == '_Save':
             assert a[2] == A.sv['DIMSTYLE'] and a[3] == '_Yes'
-            A.dimstyles[a[2]].update({c: ('STYLE', A.sv[v]) if c == 340 else A.sv[v] for v, c in DIMVARS.items()})
+            A.dimstyles[a[2]].update({c: ({340: 'STYLE', 342: 'BLOCK'}[c], A.sv[v]) if c in (340, 342) else A.sv[v] for v, c in DIMVARS.items()})
             assert A.sv['DIMTXSTY'] in A.styles
     else: raise AssertionError(a)
 def ask(*a): A.out.append(a[-1]); return A.inp.pop(0)
@@ -228,7 +228,7 @@ def set_color(l, c): l.color = c
 F.update({
     'vla-get-dimstyles': lambda d: 'dimstyles', 'vla-get-layers': lambda d: Layers(), 'vla-add': lambda c, n: add('layers' if isinstance(c, Layers) else c, n),
     'vla-copyfrom': copy_from, 'vla-put-color': set_color, 'vla-get-stylename': lambda e: data(e)['dim'].style,
-    'vla-get-textheight': size('text'), 'vla-get-arrowheadsize': size('arrow'), 'vla-get-scalefactor': size('scale'), 'vla-get-primaryunitsprecision': size('dec'),
+    'vla-get-textheight': size('text'), 'vla-get-arrowheadsize': size('arrow'), 'vla-get-scalefactor': size('scale'), 'vla-get-primaryunitsprecision': size('dec'), 'vla-get-arrowhead1type': size('mark'), 'vla-get-arrowheadtype': size('mark2'),
     'vla-get-textstyles': lambda d: 'styles', 'vla-setfont': lambda st, f, b, i, c, pf: A.styles[st].update(font=f), 'vla-put-height': lambda st, h: A.styles[st].update({40: h}),
     'vla-put-layer': lambda e, n: A.moved.__setitem__(e, n), 'tblobjname': record, 'entmod': entmod, 'entmake': entmake,
     'subst': lambda new, old, l: [new if x is old else x for x in l], 'append': lambda a, b: a + b, 'reverse': lambda l: l[::-1],
@@ -282,18 +282,19 @@ assert 'ALERT' in run('REMOVESOLIDS')
 
 # ---------- Quick Dim Style ----------
 def dim(lay='0', **k): return {0: 'DIMENSION', 8: lay, 410: 'Model', 'dim': Dim(**k)}
-D = {'d1': dim(text=2.5, arrow=2.0, scale=1.0), 'd2': dim('K', text=2.5, arrow=2.0, scale=1.0)}
+D = {'d1': dim(text=2.5, scale=5.0, mark=4, dec=2), 'd2': dim('K', text=2.5, scale=1.0)}
 new = lambda: A.dimstyles[A.sv['DIMSTYLE']]
-run('QUICKDIM', ents=D, q=[['d1', 'd2']], user=[('text', '3,5'), ('scale', '100'), ('precision', '0'), OK])
-assert A.sv['DIMSTYLE'] == 'ISO-25_T3.5_A1.75_P0_S100', A.sv['DIMSTYLE']
-assert {v: new()[c] for v, c in DIMVARS.items()} == dict(DIMTXT=3.5, DIMASZ=1.75, DIMSCALE=100, DIMGAP=1.75, DIMTIH=0, DIMTOH=0,
-    DIMTSZ=0, DIMSAH=0, DIMBLK='_ARCHTICK', DIMDEC=0, DIMCLRD=256, DIMCLRE=256, DIMCLRT=256, DIMTXSTY=('STYLE', 'VSGN-ARIAL'))
-assert A.tiles['real'].endswith('text 350, tick 175')
+run('QUICKDIM', ents=D, q=[['d1', 'd2']], user=[OK])  # Same look with scale 1: 2.5 x 5
+assert A.sv['DIMSTYLE'] == 'ISO-25_T12.5_P2_ArchTick' and new()[40] == 1
+run('QUICKDIM', ents=D, q=[['d1', 'd2']], user=[('text', '3,5'), ('mark', '3'), ('precision', '0'), OK])
+assert A.sv['DIMSTYLE'] == 'ISO-25_T3.5_P0_Dot', A.sv['DIMSTYLE']
+assert {v: new()[c] for v, c in DIMVARS.items()} == dict(DIMTXT=3.5, DIMASZ=1.75, DIMSCALE=1, DIMGAP=1.75, DIMTIH=0, DIMTOH=0,
+    DIMTSZ=0, DIMSAH=0, DIMBLK=('BLOCK', '_DOT'), DIMDEC=0, DIMCLRD=256, DIMCLRE=256, DIMCLRT=256, DIMTXSTY=('STYLE', 'VSGN-ARIAL'))
 assert A.source == 'd1' and A.moved == {'d1': 'VSGN-DIM'} and A.cmds[-1] == ('_.-DIMSTYLE', '_Apply', ['d1'], '')
 assert layer('VSGN-DIM').color == 1 and A.sv['DIMLAYER'] == 'VSGN-DIM' and A.dimstyles['ISO-25'][140] == 2.5
 # New dimensions only; the older commands use the layer too
 run('QUICKDIM', q=[None], user=[('text', '5'), OK])
-assert A.sv['DIMSTYLE'] == 'ISO-25_T5_A2.5_P2' and A.source == 1 and not A.moved
+assert A.sv['DIMSTYLE'] == 'ISO-25_T5_P2_Closed' and A.source == 1 and not A.moved
 event = lambda n, c: call(A.reactor[n], [None, [c]])
 A.reactor = {r: f for r, f in ((':vlr-commandwillstart', 'vsgn:dim-start'), (':vlr-commandended', 'vsgn:dim-end'))}
 event(':vlr-commandwillstart', 'DIMLINEAR'); assert A.sv['CLAYER'] == 'VSGN-DIM'
@@ -304,19 +305,23 @@ A.sv['DIMLAYER'] = '.'; event(':vlr-commandwillstart', 'DIMLINEAR'); assert A.sv
 # Bad input keeps the dialog open; a taken name needs another one
 run('QUICKDIM', q=[None], user=[('text', 'abc'), OK, ('text', '4'), ('name', 'ISO-25'), OK, ('name', 'a*b'), OK, ('name', 'My Dim'), OK])
 assert A.sv['DIMSTYLE'] == 'My Dim' and A.dimstyles['ISO-25'][140] == 2.5
-# Repeating it does not stack endings; missing property falls back to the current setting; annotative keeps its scale
-run('QUICKDIM', ents={'o': dim(style='ISO-25_T5_A2.5_P2', text=5.0, scale=0.0)}, pre=['o'], user=[CANCEL]); assert not A.cmds
-assert A.tiles['name'] == 'ISO-25_T5_A2.5_P2' and A.tiles['arrow'] == '2.5' and 'scale' in A.off
-# Ticks and a text style with a fixed height
+# Endings do not stack, also from older versions; annotative (scale 0) keeps its size; radius dimensions have another property
+for old in ('ISO-25_T5_A2.5_P2_S5', 'ISO-25_T5_P2_Closed', 'ISO-25_T5_A2'):
+    run('QUICKDIM', ents={'o': dim(style=old, text=5.0, scale=0.0, mark2=5)}, pre=['o'], user=[CANCEL])
+    assert not A.cmds and A.tiles['name'] == 'ISO-25_T5_P2_Oblique'
+# Drawing settings: oblique strokes, a text style with a fixed height
 reset_old = reset
-def reset(**k): reset_old(**k); A.dimstyles['ISO-25'].update({142: 1.0}); A.styles['Standard'][40] = 3.0
-# A typed tick size stays when the text size changes afterwards
-run('QUICKDIM', q=[None], user=[('arrow', '4'), ('text', '6'), OK])
-assert new()[41] == 4 and new()[140] == 6 and new()[142] == 0 and new()[340] == ('STYLE', 'VSGN-ARIAL') and A.styles['VSGN-ARIAL'] == {0: 'STYLE', 2: 'VSGN-ARIAL', 40: 0.0, 'font': 'Arial'} and A.styles['Standard'][40] == 3
-# An earlier style of this tool with the same proposed name is updated, not refused
-def reset(**k): reset_old(**k); A.dimstyles['ISO-25_T5_A2.5_P2'] = {**A.dimstyles['ISO-25'], 2: 'ISO-25_T5_A2.5_P2', 140: 5.0}; A.source = None
+def reset(**k): reset_old(**k); A.sv['DIMTSZ'] = 1.0; A.styles['Standard'][40] = 3.0
+run('QUICKDIM', q=[None], user=[('text', '6'), OK])
+assert A.sv['DIMSTYLE'] == 'ISO-25_T6_P2_Oblique' and new()[142] == 0 and new()[342] == ('BLOCK', '_OBLIQUE')
+assert A.styles['VSGN-ARIAL'] == {0: 'STYLE', 2: 'VSGN-ARIAL', 40: 0.0, 'font': 'Arial'} and A.styles['Standard'][40] == 3
+# A style of this tool with the same proposed name is updated, or reused when nothing differs
+def reset(**k): reset_old(**k); A.dimstyles['ISO-25_T5_P2_Closed'] = {**A.dimstyles['ISO-25'], 2: 'ISO-25_T5_P2_Closed', 140: 5.0}; A.source = None
 run('QUICKDIM', q=[None], user=[('text', '5'), OK])
-assert A.source is None and A.sv['DIMSTYLE'] == 'ISO-25_T5_A2.5_P2' and new()[340] == ('STYLE', 'VSGN-ARIAL') and new()[147] == 2.5
+assert A.source is None and new()[340] == ('STYLE', 'VSGN-ARIAL') and new()[147] == 2.5
+good = dict(new())
+def reset(**k): reset_old(**k); A.dimstyles['ISO-25_T5_P2_Closed'] = dict(good); A.styles['VSGN-ARIAL'] = {2: 'VSGN-ARIAL'}
+run('QUICKDIM', q=[None], user=[('text', '5'), OK]); assert [c[1] for c in A.cmds] == ['_Restore'], A.cmds
 reset = reset_old
 run('QUICKDIM', ents=D, q=[['d2']]); assert not A.cmds
 

@@ -25,15 +25,10 @@ vsgn_solids : dialog {
 vsgn_dim : dialog {
   label = "Quick Dim Style";
   : text { key = "target"; width = 50; }
-  : boxed_column {
-    label = "Size";
-    : edit_box { key = "text"; label = "Text size:"; edit_width = 12; allow_accept = true; }
-    : edit_box { key = "arrow"; label = "Tick size:"; edit_width = 12; allow_accept = true; }
-    : edit_box { key = "scale"; label = "Overall scale:"; edit_width = 12; allow_accept = true; }
-    : text { key = "real"; width = 50; }
-  }
-  : popup_list { key = "precision"; label = "Unit precision:"; edit_width = 14; }
-  : text { value = "Arial text, aligned with the dimension line. Architectural tick."; }
+  : edit_box { key = "text"; label = "Text size:"; edit_width = 22; allow_accept = true; }
+  : popup_list { key = "mark"; label = "Tick mark:"; edit_width = 22; }
+  : popup_list { key = "precision"; label = "Unit precision:"; edit_width = 22; }
+  : text { value = "Arial, aligned with the dimension line. Tick and offset = text size / 2."; }
   : edit_box { key = "name"; label = "Save as style:"; edit_width = 32; edit_limit = 200; }
   : text { key = "layer"; width = 50; }
   : text { key = "hint"; width = 60; }

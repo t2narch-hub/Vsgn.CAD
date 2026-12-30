@@ -11,8 +11,8 @@
   </Panel>
   <Panel title="Dimensions">
     <Button command="QUICKDIM" icon="dim" text="Quick|Dim Style" title="Quick Dim Style"
-      summary="Sets dimension text size, tick size and precision without opening the Dimension Style Manager."
-      details="Changes the selected dimensions and all new ones. Uses architectural ticks and Arial text, aligned with the dimension line. Tick size and text offset are half the text size. The settings are saved as a new current style, and the dimensions go on layer VSGN-DIM (red when first created)." />
+      summary="Sets dimension text size, tick mark and precision without opening the Dimension Style Manager."
+      details="Changes the selected dimensions and all new ones. Uses Arial text, aligned with the dimension line. Tick size and text offset are half the text size. The settings are saved as a new current style, and the dimensions go on layer VSGN-DIM (red when first created)." />
   </Panel>
   <Panel title="Cleanup">
     <Button command="REMOVESOLIDS" icon="solids" text="Remove|Solids" title="Remove Solids"

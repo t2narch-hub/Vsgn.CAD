@@ -2,7 +2,7 @@
 ;;; QUICKUNITS   changes the drawing unit, with optional rescaling
 ;;; SCALE2P      scales objects by two picked points and an exact distance
 ;;; REMOVESOLIDS finds and deletes solid hatches
-;;; QUICKDIM     sets dimension text size, tick size and precision, saved as a new current style on a red layer
+;;; QUICKDIM     sets dimension text size, tick mark and precision, saved as a new current style on a red layer
 ;;; *vsgn-dir* (this folder, ending with /) is set by the loader.
 (vl-load-com)
 
@@ -298,53 +298,85 @@
 (defun vsgn:group (code rec default)
   (if (assoc code rec) (cdr (assoc code rec)) default))
 
-;; Style name without the _T.._A.. ending that this tool adds
+;; Tick marks: label, DIMBLK value, ActiveX arrowhead type, ending in the style name
+(setq *vsgn-marks*
+  '(("Closed filled" "." 0 "Closed")
+    ("Architectural tick" "_ARCHTICK" 4 "ArchTick")
+    ("Oblique" "_OBLIQUE" 5 "Oblique")
+    ("Dot" "_DOT" 3 "Dot")
+    ("Dot small" "_DOTSMALL" 11 "DotSmall")
+    ("Dot blank" "_DOTBLANK" 12 "DotBlank")
+    ("Open" "_OPEN" 6 "Open")
+    ("Open 30" "_OPEN30" 10 "Open30")
+    ("Right angle" "_OPEN90" 9 "Open90")
+    ("Closed blank" "_CLOSEDBLANK" 1 "ClosedBlank")
+    ("Integral" "_INTEGRAL" 18 "Integral")
+    ("None" "_NONE" 19 "None")))
+
+;; "", "." -> "." and "ArchTick", "_ArchTick" -> "_ARCHTICK"
+(defun vsgn:mark-name (block)
+  (setq block (strcase block))
+  (cond ((member block '("" ".")) ".")
+        ((= (substr block 1 1) "_") block)
+        (T (strcat "_" block))))
+
+;; Row of the tick mark in use, 0 when it is not in the list
+(defun vsgn:mark-index (obj / kind block i row)
+  (if obj
+    (setq kind (vsgn:get-or 'vla-get-Arrowhead1Type obj
+                 (vsgn:get-or 'vla-get-ArrowheadType obj nil))))
+  (if (null kind)
+    (setq block (if (> (getvar "DIMTSZ") 0) "_OBLIQUE" (vsgn:mark-name (getvar "DIMBLK")))))
+  (setq i 0 row 0)
+  (foreach m *vsgn-marks*
+    (if (if kind (= kind (caddr m)) (= block (cadr m))) (setq row i))
+    (setq i (1+ i)))
+  row)
+
+;; Style name without the _T.. ending that this tool adds
 (defun vsgn:dim-base (name / i base)
   (setq i 2)
   (while (and (null base) (< i (strlen name)))
-    (if (wcmatch (substr name i) "_T#*_A#*") (setq base (substr name 1 (1- i))))
+    (if (wcmatch (substr name i) "_T#*_P#*,_T#*_A#*") (setq base (substr name 1 (1- i))))
     (setq i (1+ i)))
   (if base base name))
 
-;; Reads the sizes, shows the result and proposes a style name.
-;; The tick is half the text height until another size is typed.
-(defun vsgn:dim-update (/ k)
-  (setq txt (vsgn:tile-size "text"))
-  (if (and txt (not sized)) (set_tile "arrow" (vsgn:num (/ txt 2.0))))
-  (setq asz (vsgn:tile-size "arrow")
-        dec (atoi (get_tile "precision")))
-  (if (not fixed) (setq scl (vsgn:tile-size "scale")))
-  (set_tile "hint" "")
-  (if (and txt asz scl)
-    (progn
-      (setq k (if fixed 1.0 scl))
-      (set_tile "real"
-        (if fixed "Annotative style: its scaling is kept."
-          (strcat "Height in the drawing: text " (vsgn:num (* txt k))
-                  ", tick " (vsgn:num (* asz k)))))
-      (if (not named)
-        (set_tile "name"
-          (strcat base "_T" (vsgn:num txt) "_A" (vsgn:num asz) "_P" (itoa dec)
-                  (if (or fixed (equal scl 1.0 1e-9)) "" (strcat "_S" (vsgn:num scl)))))))
-    (set_tile "real" "Enter numbers greater than 0.")))
+;; Reads the dialog and proposes a style name
+(defun vsgn:dim-update ()
+  (setq txt (vsgn:tile-size "text")
+        dec (atoi (get_tile "precision"))
+        mark (nth (atoi (get_tile "mark")) *vsgn-marks*))
+  (set_tile "hint" (if txt "" "Enter a text size greater than 0."))
+  (if (and txt (not named))
+    (set_tile "name"
+      (strcat base "_T" (vsgn:num txt) "_P" (itoa dec) "_" (cadddr mark)))))
+
+(defun vsgn:same-num (code rec default value)
+  (equal (vsgn:group code rec default) value 1e-6))
+
+(defun vsgn:record-name (code rec / data)
+  (if (and (assoc code rec) (setq data (entget (cdr (assoc code rec)))))
+    (strcase (cdr (assoc 2 data)))
+    ""))
 
 ;; T when the existing style already has these settings
 (defun vsgn:dim-same-p (rec)
-  (and (equal (vsgn:group 140 rec 0.18) txt 1e-6)
-       (equal (vsgn:group 41 rec 0.18) asz 1e-6)
-       (equal (vsgn:group 147 rec 0.09) (/ txt 2.0) 1e-6)
+  (and (vsgn:same-num 140 rec 0.18 txt)
+       (vsgn:same-num 41 rec 0.18 (/ txt 2.0))
+       (vsgn:same-num 147 rec 0.09 (/ txt 2.0))
+       (vsgn:same-num 142 rec 0.0 0.0)
+       (or (vsgn:same-num 40 rec 1.0 1.0) (vsgn:same-num 40 rec 1.0 0.0)) ; 0 = annotative
        (= (vsgn:group 271 rec 4) dec)
        (= (vsgn:group 73 rec 1) 0)
-       (assoc 340 rec)
-       (= (strcase (cdr (assoc 2 (entget (cdr (assoc 340 rec)))))) *vsgn-dim-font*)
-       (or fixed (equal (vsgn:group 40 rec 1.0) scl 1e-6))))
+       (= (vsgn:record-name 340 rec) *vsgn-dim-font*)
+       (= (vsgn:mark-name (vsgn:record-name 342 rec)) (cadr mark))))
 
 (defun vsgn:dim-ok (/ old)
   (vsgn:dim-update)
   (setq name (get_tile "name")
         old (tblobjname "DIMSTYLE" name))
   (cond
-    ((not (and txt asz scl)))
+    ((null txt))
     ((not (snvalid name)) (set_tile "hint" "This style name is not valid."))
     ;; A name proposed by this tool is one of its own styles, which is brought up to date
     ((and named old (not (vsgn:dim-same-p (entget old))))
@@ -367,14 +399,14 @@
   (command "_.-DIMSTYLE" "_Restore" name)
   (setvar "DIMTXSTY" (vsgn:arial-style))
   (setvar "DIMTXT" txt)
-  (setvar "DIMASZ" asz)
-  (if (not fixed) (setvar "DIMSCALE" scl))
+  (setvar "DIMASZ" (/ txt 2.0))   ; Tick size
+  (if (= 0 (getvar "DIMANNO")) (setvar "DIMSCALE" 1.0))
   (setvar "DIMGAP" (/ txt 2.0))   ; Offset from dimension line
   (setvar "DIMTIH" 0)             ; Text aligned with the dimension line, inside
   (setvar "DIMTOH" 0)             ; and outside the extension lines
-  (setvar "DIMTSZ" 0.0)           ; Use the arrowhead below, not an oblique stroke
-  (setvar "DIMSAH" 0)             ; Same arrowhead at both ends
-  (setvar "DIMBLK" "_ARCHTICK")
+  (setvar "DIMTSZ" 0.0)           ; Use the tick mark below
+  (setvar "DIMSAH" 0)             ; Same mark at both ends
+  (setvar "DIMBLK" (cadr mark))
   (setvar "DIMDEC" dec)
   (foreach var '("DIMCLRD" "DIMCLRE" "DIMCLRT") (setvar var 256)) ; Colour of the layer
   (command "_.-DIMSTYLE" "_Save" name "_Yes")
@@ -384,7 +416,7 @@
   (if (null (tblsearch "LAYER" *vsgn-dim-layer*))
     (vla-put-Color (vla-Add (vla-get-Layers (vsgn:doc)) *vsgn-dim-layer*) 1)))
 
-(defun c:QUICKDIM (/ *error* all ss obj base txt asz scl dec fixed sized named name i)
+(defun c:QUICKDIM (/ *error* all ss obj base txt scl dec mark named name i)
   (setq *error* vsgn:failed)
   (vsgn:start)
   (setq all (ssget "_I" '((0 . "*DIMENSION"))))
@@ -401,9 +433,10 @@
      (if ss (setq obj (vlax-ename->vla-object (ssname ss 0))))
      (setq base (vsgn:dim-base (if obj (vla-get-StyleName obj) (getvar "DIMSTYLE")))
            txt (if obj (vsgn:get-or 'vla-get-TextHeight obj (getvar "DIMTXT")) (getvar "DIMTXT"))
-           dec (if obj (vsgn:get-or 'vla-get-PrimaryUnitsPrecision obj (getvar "DIMDEC")) (getvar "DIMDEC"))
            scl (if obj (vsgn:get-or 'vla-get-ScaleFactor obj (getvar "DIMSCALE")) (getvar "DIMSCALE"))
-           fixed (equal scl 0.0 1e-9))
+           dec (if obj (vsgn:get-or 'vla-get-PrimaryUnitsPrecision obj (getvar "DIMDEC")) (getvar "DIMDEC")))
+     ;; The new style has scale 1, so start from the size as it looks now
+     (if (> scl 0) (setq txt (* txt scl)))
      (set_tile "target"
        (if ss (strcat (vsgn:plural (sslength ss) "dimension") " selected, and new dimensions")
          "New dimensions only"))
@@ -411,12 +444,11 @@
      (vsgn:fill-list "precision"
        '("0" "0.0" "0.00" "0.000" "0.0000" "0.00000" "0.000000" "0.0000000" "0.00000000"))
      (set_tile "precision" (itoa dec))
-     (set_tile "scale" (if fixed "Annotative" (vsgn:num scl)))
-     (if fixed (mode_tile "scale" 1))
      (set_tile "layer" (strcat "Layer: " *vsgn-dim-layer*))
+     (vsgn:fill-list "mark" (mapcar 'car *vsgn-marks*))
+     (set_tile "mark" (itoa (vsgn:mark-index obj)))
      (vsgn:dim-update)
-     (foreach key '("text" "scale" "precision") (action_tile key "(vsgn:dim-update)"))
-     (action_tile "arrow" "(setq sized T) (vsgn:dim-update)")
+     (foreach key '("text" "mark" "precision") (action_tile key "(vsgn:dim-update)"))
      (action_tile "name" "(setq named T)")
      (action_tile "accept" "(vsgn:dim-ok)")
      (mode_tile "text" 2)
