@@ -27,7 +27,7 @@ namespace VsgnCad.Loader
         private readonly string _root;
         private string Updates => Path.Combine(_root, "Updates");
 
-        public ToolStore(string root) { _root = root; }
+        public ToolStore(string root) { _root = Path.GetFullPath(root); } // Same separators everywhere, so paths compare equal
 
         /// <summary>The bundled copy plus downloaded updates, newest first.</summary>
         public List<InstalledTools> Installed()
