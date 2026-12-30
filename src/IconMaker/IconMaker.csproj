@@ -1,8 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Loader/ToolStore.cs" />
+    <Compile Include="../Loader/IconCanvas.cs" />
+    <Compile Include="../Loader/ReloadIcon.cs" />
   </ItemGroup>
 </Project>

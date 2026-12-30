@@ -2,4 +2,4 @@ bin/
 obj/
 dist/
 release/
-test/
+__pycache__/

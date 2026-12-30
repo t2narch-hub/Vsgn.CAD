@@ -1,6 +1,6 @@
 # Vsgn.CAD
 
-Ribbon tools for AutoCAD 2025, 2026 and 2027. Installs per user by copying one folder. No admin rights, no scripts, no registry changes.
+Ribbon tools for AutoCAD 2025 and 2026. Installs per user by copying one folder. No admin rights, no installer, no registry changes, no internet access.
 
 ## Install (once)
 
@@ -16,7 +16,7 @@ Do not use `C:\ProgramData`; bundles there may not load in AutoCAD 2026.
 2. Copy the `Tools` folder into `Vsgn.CAD.bundle` and replace the files. AutoCAD can stay open.
 3. Click **Reload** on the Vsgn.CAD tab.
 
-The add-in never connects to the internet. It only writes to `Vsgn.CAD.bundle\Cache`, where it keeps the copy that AutoCAD loads.
+The Tools package holds only scripts, a ribbon file and icons.
 
 ## Tools (Vsgn.CAD tab)
 
@@ -25,13 +25,16 @@ The add-in never connects to the internet. It only writes to `Vsgn.CAD.bundle\Ca
 | Drawing Units | `QUICKUNITS` | Changes the drawing unit, with an option to rescale model space |
 | Scale by 2 Points | `SCALE2P` | Scales objects so that a picked distance matches an exact value |
 | Remove Solids | `REMOVESOLIDS` | Finds and deletes solid hatches in model space, layouts and block definitions |
-| Reload | `VSGNRELOAD` | Loads the tools again after the files are replaced |
+| Reload | `VSGNRELOAD` | Loads the Tools folder again after it is replaced |
 
 After rescaling model space, check viewport scales and dimension text size.
 
 ## Development
 
-- `src/Loader`: small DLL that AutoCAD loads. It owns the tab and the Reload button and should rarely change.
-- `src/Tools`: all tools. Add new commands and buttons in `Plugin.cs`.
+- `Tools/Vsgn.CAD.lsp`: the tools, in AutoLISP. `Tools/Vsgn.CAD.dcl`: their dialogs.
+- `Tools/Ribbon.xml`: panels, buttons and tooltips.
+- `Tools/Icons`: `<name>_<dark|light>_<100|125|150|200>_<32|16>.png`, drawn by `src/IconMaker`.
+- `src/Loader`: the one DLL. It builds the ribbon and loads the script, and should rarely change.
+- `tests/test_tools.py`: runs the script in a simulator. Run it before every push.
 
 Every push to `main` publishes a public release. Use a branch for unfinished work.

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "|" starts a new line in a button text. The build fills in the version. -->
+<Tools version="dev" script="Vsgn.CAD.lsp">
+  <Panel title="Units &amp; Scale">
+    <Button command="QUICKUNITS" icon="units" text="Drawing|Units" title="Drawing Units"
+      summary="Changes the units of the current drawing."
+      details="Choose millimeters, centimeters, meters, inches or feet. Model space objects can be rescaled to match the new unit." />
+    <Button command="SCALE2P" icon="scale" text="Scale by|2 Points" title="Scale by 2 Points"
+      summary="Scales objects so that a picked distance matches an exact value."
+      details="Select objects, pick two points, then enter the correct distance. The first point stays in place." />
+  </Panel>
+  <Panel title="Cleanup">
+    <Button command="REMOVESOLIDS" icon="solids" text="Remove|Solids" title="Remove Solids"
+      summary="Finds and deletes solid hatches in the current drawing."
+      details="Shows how many solid hatches are in model space, layouts and block definitions, then deletes the ones you choose." />
+  </Panel>
+</Tools>

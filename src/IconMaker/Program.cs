@@ -5,14 +5,14 @@ using System.Windows.Media.Imaging;
 using VsgnCad;
 using VsgnCad.Loader;
 
-// Prints every icon as a base64 PNG, exactly as the ribbon receives it
+// Prints every icon as a base64 PNG, for the Tools/Icons folder
 internal static class Program
 {
     [STAThread]
     private static void Main()
     {
         foreach (var light in new[] { false, true })
-            foreach (var scale in new[] { 1.0, 1.25, 1.5 })
+            foreach (var scale in new[] { 1.0, 1.25, 1.5, 2.0 })
                 foreach (var size in new[] { 32, 16 })
                 {
                     var icons = new Icons(scale, light);
