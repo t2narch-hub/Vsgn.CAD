@@ -26,7 +26,7 @@ namespace VsgnCad
             c.Path("M22,1.5 L29,6 L22,10.5 Z", null, 0, Blue);
             c.Line(Blue, 2, 9, 14, 28, 14);
             c.Path("M10,9.5 L3,14 L10,18.5 Z", null, 0, Blue);
-            c.Fill(_soft, 2, 20, 30, 30);
+            c.Fill(_soft, 2, 20, 31, 30);
             for (var i = 0; i < 7; i++) c.Line(_tick, 1, 4.5 + i * 4, 20.5, 4.5 + i * 4, i % 2 == 0 ? 25.5 : 23.5);
         });
 
