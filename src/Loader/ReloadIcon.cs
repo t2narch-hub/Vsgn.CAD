@@ -3,7 +3,7 @@ using System.Windows.Media.Imaging;
 
 namespace VsgnCad.Loader
 {
-    internal static class UpdateIcon
+    internal static class ReloadIcon
     {
         // Two arrows chasing each other in a circle, on a 32x32 grid
         private const string Data = "M5,14 A11.5,11.5 0 0 1 26,10 M26,3.5 V10 H19.5 M27,18 A11.5,11.5 0 0 1 6,22 M6,28.5 V22 H12.5";

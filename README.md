@@ -12,9 +12,11 @@ Do not use `C:\ProgramData`; bundles there may not load in AutoCAD 2026.
 
 ## Update
 
-Click **Update** on the Vsgn.CAD tab. The new tools are ready without restarting AutoCAD.
+1. Download [Vsgn.CAD.Tools.zip](https://github.com/t2narch-hub/Vsgn.CAD/releases/latest/download/Vsgn.CAD.Tools.zip) and extract it.
+2. Copy the `Tools` folder into `Vsgn.CAD.bundle` and replace the files. AutoCAD can stay open.
+3. Click **Reload** on the Vsgn.CAD tab.
 
-Update runs only when clicked. It downloads one DLL from this repository's latest release, checks its SHA-256 and saves it in `Vsgn.CAD.bundle\Contents\<year>\Updates`.
+The add-in never connects to the internet. It only writes to `Vsgn.CAD.bundle\Cache`, where it keeps the copy that AutoCAD loads.
 
 ## Tools (Vsgn.CAD tab)
 
@@ -23,13 +25,13 @@ Update runs only when clicked. It downloads one DLL from this repository's lates
 | Drawing Units | `QUICKUNITS` | Changes the drawing unit, with an option to rescale model space |
 | Scale by 2 Points | `SCALE2P` | Scales objects so that a picked distance matches an exact value |
 | Remove Solids | `REMOVESOLIDS` | Finds and deletes solid hatches in model space, layouts and block definitions |
-| Update | `VSGNUPDATE` | Installs the latest tools from GitHub |
+| Reload | `VSGNRELOAD` | Loads the tools again after the files are replaced |
 
 After rescaling model space, check viewport scales and dimension text size.
 
 ## Development
 
-- `src/Loader`: small DLL that AutoCAD loads. It owns the tab and the Update button and should rarely change.
+- `src/Loader`: small DLL that AutoCAD loads. It owns the tab and the Reload button and should rarely change.
 - `src/Tools`: all tools. Add new commands and buttons in `Plugin.cs`.
 
-Every push to `main` publishes a public release, which is what the Update button installs. Use a branch for unfinished work.
+Every push to `main` publishes a public release. Use a branch for unfinished work.

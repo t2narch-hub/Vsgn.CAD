@@ -12,15 +12,12 @@ namespace VsgnCad.Loader
     /// </summary>
     internal sealed class ToolHost
     {
-        /// <summary>Raise together with loaderApi in build.yml when the contract changes.</summary>
-        public const int Api = 1;
-
         private readonly Action _register, _unregister;
         private readonly Action<RibbonTab> _addPanels;
 
-        public InstalledTools Tools { get; }
+        public ToolFile Tools { get; }
 
-        public ToolHost(InstalledTools tools)
+        public ToolHost(ToolFile tools)
         {
             Tools = tools;
             var type = new ToolContext().LoadFromAssemblyPath(tools.Path).GetType("VsgnCad.Plugin", true)!;
