@@ -28,7 +28,7 @@ vsgn_dim : dialog {
   : edit_box { key = "text"; label = "Text size:"; edit_width = 22; allow_accept = true; }
   : popup_list { key = "mark"; label = "Tick mark:"; edit_width = 22; }
   : popup_list { key = "precision"; label = "Unit precision:"; edit_width = 22; }
-  : text { value = "Arial, aligned with the dimension line. Tick and offset = text size / 2."; }
+  : text { value = "Arial, aligned with the dimension line. Tick, offset and extensions = text size / 2."; }
   : edit_box { key = "name"; label = "Save as style:"; edit_width = 32; edit_limit = 200; }
   : text { key = "layer"; width = 50; }
   : text { key = "hint"; width = 60; }

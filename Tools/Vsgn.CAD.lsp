@@ -364,6 +364,8 @@
   (and (vsgn:same-num 140 rec 0.18 txt)
        (vsgn:same-num 41 rec 0.18 (/ txt 2.0))
        (vsgn:same-num 147 rec 0.09 (/ txt 2.0))
+       (vsgn:same-num 46 rec 0.0 (/ txt 2.0))
+       (vsgn:same-num 44 rec 0.18 (/ txt 2.0))
        (vsgn:same-num 142 rec 0.0 0.0)
        (or (vsgn:same-num 40 rec 1.0 1.0) (vsgn:same-num 40 rec 1.0 0.0)) ; 0 = annotative
        (= (vsgn:group 271 rec 4) dec)
@@ -402,6 +404,8 @@
   (setvar "DIMASZ" (/ txt 2.0))   ; Tick size
   (if (= 0 (getvar "DIMANNO")) (setvar "DIMSCALE" 1.0))
   (setvar "DIMGAP" (/ txt 2.0))   ; Offset from dimension line
+  (setvar "DIMDLE" (/ txt 2.0))   ; Extend beyond ticks
+  (setvar "DIMEXE" (/ txt 2.0))   ; Extend beyond dimension lines
   (setvar "DIMTIH" 0)             ; Text aligned with the dimension line, inside
   (setvar "DIMTOH" 0)             ; and outside the extension lines
   (setvar "DIMTSZ" 0.0)           ; Use the tick mark below

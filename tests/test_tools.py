@@ -100,7 +100,7 @@ assert dcl.count('{') == dcl.count('}') and dcl.count('"') % 2 == 0
 dialogs = {m[1]: set(re.findall(r'key = "(\w+)"', m[2])) | {'accept', 'cancel'}
            for m in re.finditer(r'^(\w+) : dialog \{(.*?)^\}', dcl, re.S | re.M)}
 
-DIMVARS = dict(DIMTXT=140, DIMASZ=41, DIMSCALE=40, DIMGAP=147, DIMTIH=73, DIMTOH=74, DIMTSZ=142, DIMSAH=173, DIMBLK=342, DIMDEC=271, DIMCLRD=176, DIMCLRE=177, DIMCLRT=178, DIMTXSTY=340)
+DIMVARS = dict(DIMTXT=140, DIMASZ=41, DIMSCALE=40, DIMGAP=147, DIMDLE=46, DIMEXE=44, DIMTIH=73, DIMTOH=74, DIMTSZ=142, DIMSAH=173, DIMBLK=342, DIMDEC=271, DIMCLRD=176, DIMCLRE=177, DIMCLRT=178, DIMTXSTY=340)
 class A: pass  # Current state of the mocked application
 LINES = {'a': {0: 'LINE', 8: '0', 410: 'Model'}, 'b': {0: 'LINE', 8: 'K', 410: 'Model'}, 'c': {0: 'LINE', 8: 'Z', 410: 'Model'}}
 def hatch(lay, tab='Model', solid=1, grad=0): return {0: 'HATCH', 8: lay, 410: tab, 70: solid, 450: grad}
@@ -288,7 +288,7 @@ run('QUICKDIM', ents=D, q=[['d1', 'd2']], user=[OK])  # Same look with scale 1: 
 assert A.sv['DIMSTYLE'] == 'ISO-25_T12.5_P2_ArchTick' and new()[40] == 1
 run('QUICKDIM', ents=D, q=[['d1', 'd2']], user=[('text', '3,5'), ('mark', '3'), ('precision', '0'), OK])
 assert A.sv['DIMSTYLE'] == 'ISO-25_T3.5_P0_Dot', A.sv['DIMSTYLE']
-assert {v: new()[c] for v, c in DIMVARS.items()} == dict(DIMTXT=3.5, DIMASZ=1.75, DIMSCALE=1, DIMGAP=1.75, DIMTIH=0, DIMTOH=0,
+assert {v: new()[c] for v, c in DIMVARS.items()} == dict(DIMTXT=3.5, DIMASZ=1.75, DIMSCALE=1, DIMGAP=1.75, DIMDLE=1.75, DIMEXE=1.75, DIMTIH=0, DIMTOH=0,
     DIMTSZ=0, DIMSAH=0, DIMBLK=('BLOCK', '_DOT'), DIMDEC=0, DIMCLRD=256, DIMCLRE=256, DIMCLRT=256, DIMTXSTY=('STYLE', 'VSGN-ARIAL'))
 assert A.source == 'd1' and A.moved == {'d1': 'VSGN-DIM'} and A.cmds[-1] == ('_.-DIMSTYLE', '_Apply', ['d1'], '')
 assert layer('VSGN-DIM').color == 1 and A.sv['DIMLAYER'] == 'VSGN-DIM' and A.dimstyles['ISO-25'][140] == 2.5
