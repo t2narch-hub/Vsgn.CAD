@@ -61,6 +61,13 @@ namespace VsgnCad
 
             var tab = new RibbonTab { Title = "Vsgn.CAD", Id = TabId };
             tab.Panels.Add(new RibbonPanel { Source = source });
+
+            var cleanup = new RibbonPanelSource { Title = "Cleanup" };
+            cleanup.Items.Add(Button("Remove\nSolids", "Remove Solids", Commands.RemoveSolidsCommand,
+                "Finds and deletes solid hatches in the current drawing.",
+                "Shows how many solid hatches are in model space, layouts and block definitions, then deletes the ones you choose.",
+                Icons.RemoveSolids(32), Icons.RemoveSolids(16)));
+            tab.Panels.Add(new RibbonPanel { Source = cleanup });
             return tab;
         }
 

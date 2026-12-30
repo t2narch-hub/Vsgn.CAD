@@ -17,6 +17,7 @@ Do not use `C:\ProgramData`; bundles there may not load in AutoCAD 2026.
 |---|---|---|
 | Drawing Units | `QUICKUNITS` | Changes the drawing unit, with an option to rescale model space |
 | Scale by 2 Points | `SCALE2P` | Scales objects so that a picked distance matches an exact value |
+| Remove Solids | `REMOVESOLIDS` | Finds and deletes solid hatches in model space, layouts and block definitions |
 
 After rescaling model space, check viewport scales and dimension text size.
 

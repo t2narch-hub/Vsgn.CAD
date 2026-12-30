@@ -4,7 +4,7 @@
     <TargetFrameworks>net8.0-windows;net10.0-windows</TargetFrameworks>
     <AssemblyName>Vsgn.CAD</AssemblyName>
     <RootNamespace>VsgnCad</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <UseWPF>true</UseWPF>
     <PlatformTarget>x64</PlatformTarget>
     <Nullable>enable</Nullable>

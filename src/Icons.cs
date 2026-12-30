@@ -8,6 +8,7 @@ namespace VsgnCad
     internal static class Icons
     {
         private static readonly Color Gray = Color.FromRgb(0x9A, 0xA5, 0xB1);
+        private static readonly Color Red = Color.FromRgb(0xF0, 0x5D, 0x5E);
         private static readonly Color Blue = Color.FromRgb(0x3D, 0xA5, 0xF4);
 
         // Ruler with a pair of swap arrows
@@ -18,17 +19,22 @@ namespace VsgnCad
         private const string ScaleBlue = "M4,14 L27,5 M1.5,14 A2.5,2.5 0 1 0 6.5,14 A2.5,2.5 0 1 0 1.5,14 Z "
                                        + "M24.5,5 A2.5,2.5 0 1 0 29.5,5 A2.5,2.5 0 1 0 24.5,5 Z M21,21 L28,28 M28,22.5 V28 H22.5";
 
-        public static ImageSource Units(int size) => Render(size, UnitsGray, UnitsBlue);
-        public static ImageSource Scale(int size) => Render(size, ScaleGray, ScaleBlue);
+        // Filled square with a delete cross
+        private const string SolidGray = "M4,4 H22 V22 H4 Z";
+        private const string SolidRed = "M19,19 L28,28 M28,19 L19,28";
 
-        private static ImageSource Render(int size, string gray, string blue)
+        public static ImageSource Units(int size) => Render(size, UnitsGray, UnitsBlue, Blue, false);
+        public static ImageSource Scale(int size) => Render(size, ScaleGray, ScaleBlue, Blue, false);
+        public static ImageSource RemoveSolids(int size) => Render(size, SolidGray, SolidRed, Red, true);
+
+        private static ImageSource Render(int size, string gray, string accent, Color accentColor, bool fillGray)
         {
             var visual = new DrawingVisual();
             using (var dc = visual.RenderOpen())
             {
                 dc.PushTransform(new ScaleTransform(size / 32.0, size / 32.0));
-                Stroke(dc, gray, Gray);
-                Stroke(dc, blue, Blue);
+                Stroke(dc, gray, Gray, fillGray);
+                Stroke(dc, accent, accentColor, false);
                 dc.Pop();
             }
             // Twice the pixels at 192 dpi keeps the icon sharp on high-dpi screens
@@ -38,7 +44,7 @@ namespace VsgnCad
             return bmp;
         }
 
-        private static void Stroke(DrawingContext dc, string path, Color color)
+        private static void Stroke(DrawingContext dc, string path, Color color, bool fill)
         {
             var pen = new Pen(new SolidColorBrush(color), 2)
             {
@@ -46,7 +52,7 @@ namespace VsgnCad
                 EndLineCap = PenLineCap.Round,
                 LineJoin = PenLineJoin.Round
             };
-            dc.DrawGeometry(null, pen, Geometry.Parse(path));
+            dc.DrawGeometry(fill ? pen.Brush : null, pen, Geometry.Parse(path));
         }
     }
 }

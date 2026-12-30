@@ -13,6 +13,7 @@ namespace VsgnCad
     {
         public const string UnitsCommand = "QUICKUNITS";
         public const string ScaleCommand = "SCALE2P";
+        public const string RemoveSolidsCommand = "REMOVESOLIDS";
 
         [CommandMethod(UnitsCommand)]
         public void QuickUnits()
@@ -91,6 +92,27 @@ namespace VsgnCad
             RunScale(ed, ids, first.Value, factor);
             ed.WriteMessage("\n{0} object(s) scaled: {1} -> {2} (factor {3})\n", ids.Length,
                 Converter.DistanceToString(current), Converter.DistanceToString(target.Value), factor);
+        }
+
+        [CommandMethod(RemoveSolidsCommand)]
+        public void RemoveSolids()
+        {
+            var doc = AcadApp.DocumentManager.MdiActiveDocument;
+            var ed = doc.Editor;
+
+            var found = SolidHatches.Find(doc.Database);
+            if (found.Count == 0)
+            {
+                AcadApp.ShowAlertDialog("No solid hatches found in this drawing.");
+                return;
+            }
+            var dialog = new RemoveSolidsDialog(found);
+            if (AcadApp.ShowModalWindow(dialog) != true) return;
+
+            var chosen = dialog.Chosen;
+            SolidHatches.Erase(doc.Database, chosen);
+            ed.Regen(); // Block inserts keep the old graphics until a regen
+            ed.WriteMessage("\n{0} solid hatch(es) deleted, {1} kept.\n", chosen.Count, found.Count - chosen.Count);
         }
 
         // basePoint is in the current UCS, as the SCALE command expects
