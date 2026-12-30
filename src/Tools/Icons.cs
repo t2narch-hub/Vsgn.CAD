@@ -1,58 +1,58 @@
 using System.Windows;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 
 namespace VsgnCad
 {
-    /// <summary>Vector icons on a 32x32 grid, readable on the dark and light themes.</summary>
-    internal static class Icons
+    /// <summary>Original icons, drawn on a 32x32 grid.</summary>
+    internal sealed class Icons
     {
-        private static readonly Color Gray = Color.FromRgb(0x9A, 0xA5, 0xB1);
-        private static readonly Color Red = Color.FromRgb(0xF0, 0x5D, 0x5E);
-        private static readonly Color Blue = Color.FromRgb(0x3D, 0xA5, 0xF4);
+        private static readonly Color Blue = IconCanvas.Rgb(0x4DB2F7);
+        private static readonly Color Red = IconCanvas.Rgb(0xF2605C);
+        private readonly double _scale;
+        private readonly Color _main, _soft, _tick;
 
-        // Ruler with a pair of swap arrows
-        private const string UnitsGray = "M3,18 H29 V28 H3 Z M8,18 V22 M13,18 V24 M18,18 V22 M23,18 V24";
-        private const string UnitsBlue = "M5,6 H26 M22,2.5 L26,6 L22,9.5 M27,12.5 H6 M10,9 L6,12.5 L10,16";
-        // Object, two pick points and the measured line
-        private const string ScaleGray = "M4,14 H18 V28 H4 Z";
-        private const string ScaleBlue = "M4,14 L27,5 M1.5,14 A2.5,2.5 0 1 0 6.5,14 A2.5,2.5 0 1 0 1.5,14 Z "
-                                       + "M24.5,5 A2.5,2.5 0 1 0 29.5,5 A2.5,2.5 0 1 0 24.5,5 Z M21,21 L28,28 M28,22.5 V28 H22.5";
-
-        // Filled square with a delete cross
-        private const string SolidGray = "M4,4 H22 V22 H4 Z";
-        private const string SolidRed = "M19,19 L28,28 M28,19 L19,28";
-
-        public static ImageSource Units(int size) => Render(size, UnitsGray, UnitsBlue, Blue, false);
-        public static ImageSource Scale(int size) => Render(size, ScaleGray, ScaleBlue, Blue, false);
-        public static ImageSource RemoveSolids(int size) => Render(size, SolidGray, SolidRed, Red, true);
-
-        private static ImageSource Render(int size, string gray, string accent, Color accentColor, bool fillGray)
+        public Icons(double scale, bool lightTheme)
         {
-            var visual = new DrawingVisual();
-            using (var dc = visual.RenderOpen())
-            {
-                dc.PushTransform(new ScaleTransform(size / 32.0, size / 32.0));
-                Stroke(dc, gray, Gray, fillGray);
-                Stroke(dc, accent, accentColor, false);
-                dc.Pop();
-            }
-            // Twice the pixels at 192 dpi keeps the icon sharp on high-dpi screens
-            var bmp = new RenderTargetBitmap(size * 2, size * 2, 192, 192, PixelFormats.Pbgra32);
-            bmp.Render(visual);
-            bmp.Freeze();
-            return bmp;
+            _scale = scale;
+            _main = IconCanvas.Rgb(lightTheme ? 0x3B4453u : 0xFFFFFFu);
+            _soft = IconCanvas.Rgb(lightTheme ? 0x7B8794u : 0xAEB8C4u);
+            _tick = IconCanvas.Rgb(lightTheme ? 0xFFFFFFu : 0x2F3744u);
         }
 
-        private static void Stroke(DrawingContext dc, string path, Color color, bool fill)
+        // Swap arrows above a ruler
+        public ImageSource Units(int size) => IconCanvas.Render(size, _scale, c =>
         {
-            var pen = new Pen(new SolidColorBrush(color), 2)
+            c.Line(Blue, 2, 4, 6, 23, 6);
+            c.Path("M22,1.5 L29,6 L22,10.5 Z", null, 0, Blue);
+            c.Line(Blue, 2, 9, 14, 28, 14);
+            c.Path("M10,9.5 L3,14 L10,18.5 Z", null, 0, Blue);
+            c.Fill(_soft, 2, 20, 30, 30);
+            for (var i = 0; i < 7; i++) c.Line(_tick, 1, 4.5 + i * 4, 20.5, 4.5 + i * 4, i % 2 == 0 ? 25.5 : 23.5);
+        });
+
+        // Small solid square growing into a dashed one, measured by two picked points
+        public ImageSource Scale(int size) => IconCanvas.Render(size, _scale, c =>
+        {
+            const double l = 5, r = 27, t = 6, b = 28;
+            var points = new[] { new Point(l, t), new Point(r, t) };
+            c.Outside(2, 3, points, () =>
             {
-                StartLineCap = PenLineCap.Round,
-                EndLineCap = PenLineCap.Round,
-                LineJoin = PenLineJoin.Round
-            };
-            dc.DrawGeometry(fill ? pen.Brush : null, pen, Geometry.Parse(path));
-        }
+                c.Dashes(_soft, 1, l, t, l, b, 5);
+                c.Dashes(_soft, 1, r, t, r, b, 5);
+                c.Dashes(_soft, 1, l, b, r, b, 5);
+                c.Box(_main, 2, l, t, 17, 18, IconCanvas.Fade(_main, 0.18));
+                c.Line(Blue, 2, l, t, r, t);
+            });
+            foreach (var p in points) c.Ring(Blue, 1.7, p.X, p.Y, 3, 2);
+        });
+
+        // Solid fill with a delete cross
+        public ImageSource RemoveSolids(int size) => IconCanvas.Render(size, _scale, c =>
+        {
+            c.Box(_main, 1, 3.5, 3.5, 22.5, 22.5, _soft);
+            // Gap around the cross keeps it readable on the fill
+            c.Path("M18,18 L29,29 M29,18 L18,29", _tick, 5.5);
+            c.Path("M18.5,18.5 L28.5,28.5 M28.5,18.5 L18.5,28.5", Red, 3);
+        });
     }
 }

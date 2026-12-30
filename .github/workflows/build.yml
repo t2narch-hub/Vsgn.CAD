@@ -26,6 +26,9 @@ jobs:
           dotnet build src/Loader -c Release; if ($LASTEXITCODE) { exit 1 }
           dotnet build src/Tools -c Release -p:VsgnVersion=$env:VERSION; if ($LASTEXITCODE) { exit 1 }
           dotnet build src/StoreTest -c Release; if ($LASTEXITCODE) { exit 1 }
+      - name: Icon preview
+        if: github.ref != 'refs/heads/main'
+        run: dotnet run --project src/IconPreview -c Release -f net8.0-windows
       - name: Test replacing the tools while loaded
         shell: pwsh
         run: |

@@ -125,6 +125,7 @@ namespace VsgnCad.Loader
             var tab = new RibbonTab { Title = "Vsgn.CAD", Id = TabId };
             _host?.AddPanels(tab);
 
+            var scale = System.Windows.Media.VisualTreeHelper.GetDpi(ComponentManager.Ribbon).DpiScaleX;
             var source = new RibbonPanelSource { Title = "About" };
             source.Items.Add(new RibbonButton
             {
@@ -134,8 +135,8 @@ namespace VsgnCad.Loader
                 ShowImage = true,
                 Size = RibbonItemSize.Large,
                 Orientation = System.Windows.Controls.Orientation.Vertical,
-                LargeImage = ReloadIcon.Create(32),
-                Image = ReloadIcon.Create(16),
+                LargeImage = ReloadIcon.Create(32, scale),
+                Image = ReloadIcon.Create(16, scale),
                 CommandHandler = new ReloadHandler(),
                 ToolTip = new RibbonToolTip
                 {

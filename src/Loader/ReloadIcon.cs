@@ -1,30 +1,15 @@
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 
 namespace VsgnCad.Loader
 {
     internal static class ReloadIcon
     {
-        // Two arrows chasing each other in a circle, on a 32x32 grid
-        private const string Data = "M5,14 A11.5,11.5 0 0 1 26,10 M26,3.5 V10 H19.5 M27,18 A11.5,11.5 0 0 1 6,22 M6,28.5 V22 H12.5";
-
-        public static ImageSource Create(int size)
+        // Two arrows chasing each other in a circle
+        public static ImageSource Create(int size, double scale) => IconCanvas.Render(size, scale, c =>
         {
-            var visual = new DrawingVisual();
-            using (var dc = visual.RenderOpen())
-            {
-                dc.PushTransform(new ScaleTransform(size / 32.0, size / 32.0));
-                var pen = new Pen(new SolidColorBrush(Color.FromRgb(0x3D, 0xA5, 0xF4)), 2.5)
-                {
-                    StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round
-                };
-                dc.DrawGeometry(null, pen, Geometry.Parse(Data));
-                dc.Pop();
-            }
-            var bmp = new RenderTargetBitmap(size * 2, size * 2, 192, 192, PixelFormats.Pbgra32);
-            bmp.Render(visual);
-            bmp.Freeze();
-            return bmp;
-        }
+            var blue = IconCanvas.Rgb(0x4DB2F7);
+            c.Path("M5.5,15 A10.5,10.5 0 0 1 23.5,8.6 M26.5,17 A10.5,10.5 0 0 1 8.5,23.4", blue, 2.6);
+            c.Path("M28,3 V13 H18 Z M4,29 V19 H14 Z", null, 0, blue);
+        });
     }
 }

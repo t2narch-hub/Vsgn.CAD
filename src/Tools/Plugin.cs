@@ -40,20 +40,23 @@ namespace VsgnCad
 
         public static void AddPanels(RibbonTab tab)
         {
+            var scale = VisualTreeHelper.GetDpi(ComponentManager.Ribbon).DpiScaleX;
+            var light = Convert.ToInt32(AcadApp.GetSystemVariable("COLORTHEME")) == 1;
+            var icons = new Icons(scale, light);
             AddPanel(tab, "Units & Scale",
                 Button("Drawing\nUnits", "Drawing Units", Commands.UnitsCommand,
                     "Changes the units of the current drawing.",
                     "Choose millimeters, centimeters, meters, inches or feet. Model space objects can be rescaled to match the new unit.",
-                    Icons.Units(32), Icons.Units(16)),
+                    icons.Units(32), icons.Units(16)),
                 Button("Scale by\n2 Points", "Scale by 2 Points", Commands.ScaleCommand,
                     "Scales objects so that a picked distance matches an exact value.",
                     "Select objects, pick two points, then enter the correct distance. The first point stays in place.",
-                    Icons.Scale(32), Icons.Scale(16)));
+                    icons.Scale(32), icons.Scale(16)));
             AddPanel(tab, "Cleanup",
                 Button("Remove\nSolids", "Remove Solids", Commands.RemoveSolidsCommand,
                     "Finds and deletes solid hatches in the current drawing.",
                     "Shows how many solid hatches are in model space, layouts and block definitions, then deletes the ones you choose.",
-                    Icons.RemoveSolids(32), Icons.RemoveSolids(16)));
+                    icons.RemoveSolids(32), icons.RemoveSolids(16)));
         }
 
         private static void AddPanel(RibbonTab tab, string title, params RibbonButton[] buttons)

@@ -7,6 +7,7 @@
     <RootNamespace>VsgnCad</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/IconCanvas.cs" />
     <PackageReference Include="AutoCAD.NET" Version="25.0.1" ExcludeAssets="runtime" Condition="'$(TargetFramework)' == 'net8.0-windows'" />
     <PackageReference Include="AutoCAD.NET" Version="26.0.0" ExcludeAssets="runtime" Condition="'$(TargetFramework)' == 'net10.0-windows'" />
   </ItemGroup>
