@@ -24,7 +24,7 @@ Do not use `C:\ProgramData`; bundles there may not load in AutoCAD 2026.
 |---|---|---|
 | Drawing Units | `QUICKUNITS` | Changes the drawing unit, with an option to rescale model space |
 | Scale by 2 Points | `SCALE2P` | Scales objects so that a picked distance matches an exact value |
-| Quick Dim Style | `QUICKDIM` | Sets dimension text and arrow size, saves them as a new current style, and puts the dimensions on layer `VSGN-DIM` |
+| Quick Dim Style | `QUICKDIM` | Sets dimension text size, tick size and precision (architectural tick, aligned text, tick and offset = text size / 2), saves them as a new current style, and puts the dimensions on layer `VSGN-DIM` |
 | Remove Solids | `REMOVESOLIDS` | Finds and deletes solid hatches in model space, layouts and block definitions |
 | Reload | `VSGNRELOAD` | Loads the Tools folder again after it is replaced |
 

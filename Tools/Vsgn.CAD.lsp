@@ -2,7 +2,7 @@
 ;;; QUICKUNITS   changes the drawing unit, with optional rescaling
 ;;; SCALE2P      scales objects by two picked points and an exact distance
 ;;; REMOVESOLIDS finds and deletes solid hatches
-;;; QUICKDIM     sets dimension text and arrow size, saved as a new current style on a red layer
+;;; QUICKDIM     sets dimension text size, tick size and precision, saved as a new current style on a red layer
 ;;; *vsgn-dir* (this folder, ending with /) is set by the loader.
 (vl-load-com)
 
@@ -297,11 +297,6 @@
 (defun vsgn:group (code rec default)
   (if (assoc code rec) (cdr (assoc code rec)) default))
 
-(defun vsgn:set-group (code value rec)
-  (if (assoc code rec)
-    (subst (cons code value) (assoc code rec) rec)
-    (append rec (list (cons code value)))))
-
 ;; Style name without the _T.._A.. ending that this tool adds
 (defun vsgn:dim-base (name / i base)
   (setq i 2)
@@ -310,10 +305,13 @@
     (setq i (1+ i)))
   (if base base name))
 
-;; Reads the sizes, shows the result and proposes a style name
+;; Reads the sizes, shows the result and proposes a style name.
+;; The tick is half the text height until another size is typed.
 (defun vsgn:dim-update (/ k)
-  (setq txt (vsgn:tile-size "text")
-        asz (vsgn:tile-size "arrow"))
+  (setq txt (vsgn:tile-size "text"))
+  (if (and txt (not sized)) (set_tile "arrow" (vsgn:num (/ txt 2.0))))
+  (setq asz (vsgn:tile-size "arrow")
+        dec (atoi (get_tile "precision")))
   (if (not fixed) (setq scl (vsgn:tile-size "scale")))
   (set_tile "hint" "")
   (if (and txt asz scl)
@@ -322,17 +320,20 @@
       (set_tile "real"
         (if fixed "Annotative style: its scaling is kept."
           (strcat "Height in the drawing: text " (vsgn:num (* txt k))
-                  ", arrow " (vsgn:num (* asz k)))))
+                  ", tick " (vsgn:num (* asz k)))))
       (if (not named)
         (set_tile "name"
-          (strcat base "_T" (vsgn:num txt) "_A" (vsgn:num asz)
+          (strcat base "_T" (vsgn:num txt) "_A" (vsgn:num asz) "_P" (itoa dec)
                   (if (or fixed (equal scl 1.0 1e-9)) "" (strcat "_S" (vsgn:num scl)))))))
     (set_tile "real" "Enter numbers greater than 0.")))
 
-;; T when the existing style already has these sizes
+;; T when the existing style already has these settings
 (defun vsgn:dim-same-p (rec)
   (and (equal (vsgn:group 140 rec 0.18) txt 1e-6)
        (equal (vsgn:group 41 rec 0.18) asz 1e-6)
+       (equal (vsgn:group 147 rec 0.09) (/ txt 2.0) 1e-6)
+       (= (vsgn:group 271 rec 4) dec)
+       (= (vsgn:group 73 rec 1) 0)
        (or fixed (equal (vsgn:group 40 rec 1.0) scl 1e-6))))
 
 (defun vsgn:dim-ok (/ old)
@@ -343,7 +344,7 @@
     ((not (and txt asz scl)))
     ((not (snvalid name)) (set_tile "hint" "This style name is not valid."))
     ((and old (not (vsgn:dim-same-p (entget old))))
-     (set_tile "hint" "This name is used by a style with other sizes. Enter another name."))
+     (set_tile "hint" "This name is used by a style with other settings. Enter another name."))
     (T (done_dialog 1))))
 
 ;; A text style with a fixed height ignores the dimension text size: use a copy without it
@@ -364,28 +365,31 @@
           (entmake (reverse out))))
       new)))
 
-;; source: the picked dimension or the drawing, both with their overrides
-(defun vsgn:make-dim-style (source / rec style)
+;; source: the picked dimension or the drawing, both with their overrides.
+;; The new style starts as a copy, becomes current, gets its settings and is saved again.
+(defun vsgn:make-dim-style (source)
   (vla-CopyFrom (vla-Add (vla-get-DimStyles (vsgn:doc)) name) source)
-  (setq rec (entget (tblobjname "DIMSTYLE" name)))
-  (setq rec (vsgn:set-group 140 txt rec)
-        rec (vsgn:set-group 41 asz rec))
-  (if (not fixed) (setq rec (vsgn:set-group 40 scl rec)))
-  ;; Oblique ticks have their own size
-  (if (> (vsgn:group 142 rec 0.0) 0) (setq rec (vsgn:set-group 142 asz rec)))
-  ;; Lines and text take the layer colour
-  (foreach code '(176 177 178) (setq rec (vsgn:set-group code 256 rec)))
-  (if (assoc 340 rec)
-    (progn
-      (setq style (cdr (assoc 2 (entget (cdr (assoc 340 rec))))))
-      (setq rec (vsgn:set-group 340 (tblobjname "STYLE" (vsgn:free-text-style style)) rec))))
-  (entmod rec))
+  (command "_.-DIMSTYLE" "_Restore" name)
+  (setvar "DIMTXSTY" (vsgn:free-text-style (getvar "DIMTXSTY")))
+  (setvar "DIMTXT" txt)
+  (setvar "DIMASZ" asz)
+  (if (not fixed) (setvar "DIMSCALE" scl))
+  (setvar "DIMGAP" (/ txt 2.0))   ; Offset from dimension line
+  (setvar "DIMTIH" 0)             ; Text aligned with the dimension line, inside
+  (setvar "DIMTOH" 0)             ; and outside the extension lines
+  (setvar "DIMTSZ" 0.0)           ; Use the arrowhead below, not an oblique stroke
+  (setvar "DIMSAH" 0)             ; Same arrowhead at both ends
+  (setvar "DIMBLK" "_ARCHTICK")
+  (setvar "DIMDEC" dec)
+  (foreach var '("DIMCLRD" "DIMCLRE" "DIMCLRT") (setvar var 256)) ; Colour of the layer
+  (command "_.-DIMSTYLE" "_Save" name "_Yes")
+  (while (> (getvar "CMDACTIVE") 0) (command "")))
 
 (defun vsgn:make-dim-layer ()
   (if (null (tblsearch "LAYER" *vsgn-dim-layer*))
     (vla-put-Color (vla-Add (vla-get-Layers (vsgn:doc)) *vsgn-dim-layer*) 1)))
 
-(defun c:QUICKDIM (/ *error* all ss obj i base txt asz scl fixed named name)
+(defun c:QUICKDIM (/ *error* all ss obj base txt asz scl dec fixed sized named name i)
   (setq *error* vsgn:failed)
   (vsgn:start)
   (setq all (ssget "_I" '((0 . "*DIMENSION"))))
@@ -402,19 +406,22 @@
      (if ss (setq obj (vlax-ename->vla-object (ssname ss 0))))
      (setq base (vsgn:dim-base (if obj (vla-get-StyleName obj) (getvar "DIMSTYLE")))
            txt (if obj (vsgn:get-or 'vla-get-TextHeight obj (getvar "DIMTXT")) (getvar "DIMTXT"))
-           asz (if obj (vsgn:get-or 'vla-get-ArrowheadSize obj (getvar "DIMASZ")) (getvar "DIMASZ"))
+           dec (if obj (vsgn:get-or 'vla-get-PrimaryUnitsPrecision obj (getvar "DIMDEC")) (getvar "DIMDEC"))
            scl (if obj (vsgn:get-or 'vla-get-ScaleFactor obj (getvar "DIMSCALE")) (getvar "DIMSCALE"))
            fixed (equal scl 0.0 1e-9))
      (set_tile "target"
        (if ss (strcat (vsgn:plural (sslength ss) "dimension") " selected, and new dimensions")
          "New dimensions only"))
      (set_tile "text" (vsgn:num txt))
-     (set_tile "arrow" (vsgn:num asz))
+     (vsgn:fill-list "precision"
+       '("0" "0.0" "0.00" "0.000" "0.0000" "0.00000" "0.000000" "0.0000000" "0.00000000"))
+     (set_tile "precision" (itoa dec))
      (set_tile "scale" (if fixed "Annotative" (vsgn:num scl)))
      (if fixed (mode_tile "scale" 1))
      (set_tile "layer" (strcat "Layer: " *vsgn-dim-layer*))
      (vsgn:dim-update)
-     (foreach key '("text" "arrow" "scale") (action_tile key "(vsgn:dim-update)"))
+     (foreach key '("text" "scale" "precision") (action_tile key "(vsgn:dim-update)"))
+     (action_tile "arrow" "(setq sized T) (vsgn:dim-update)")
      (action_tile "name" "(setq named T)")
      (action_tile "accept" "(vsgn:dim-ok)")
      (mode_tile "text" 2)
