@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ApplicationPackage SchemaVersion="1.0" AutodeskProduct="AutoCAD" ProductType="Application" AppVersion="1.0.0" Name="T2Tools" Description="Don vi ban ve va scale theo 2 diem" Author="T2" ProductCode="{6E0B8B0E-3C0C-4E0B-9C55-7A41D2C8F101}" UpgradeCode="{B1C9A3D4-52E7-4B7E-8F0A-0D6E3F9A2C02}">
+  <CompanyDetails Name="T2" />
+  <Components>
+    <RuntimeRequirements OS="Win64" Platform="AutoCAD*" SeriesMin="R20.0" />
+    <ComponentEntry AppName="T2Tools" ModuleName="./Contents/T2Tools.lsp" AppType="Lisp" LoadOnAutoCADStartup="True" PerDocument="True" />
+  </Components>
+</ApplicationPackage>
