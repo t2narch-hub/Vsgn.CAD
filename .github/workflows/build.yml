@@ -1,0 +1,39 @@
+name: Build
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - run: dotnet build src/Vsgn.CAD.csproj -c Release
+      - name: Package
+        shell: pwsh
+        run: |
+          $b = 'dist/Vsgn.CAD.bundle'
+          New-Item -ItemType Directory -Force "$b/Contents/2025", "$b/Contents/2027" | Out-Null
+          Copy-Item bundle/PackageContents.xml $b
+          Copy-Item bundle/Install.bat dist
+          Copy-Item src/bin/Release/net8.0-windows/Vsgn.CAD.dll "$b/Contents/2025"
+          Copy-Item src/bin/Release/net10.0-windows/Vsgn.CAD.dll "$b/Contents/2027"
+          Compress-Archive dist/* Vsgn.CAD.zip
+          Get-ChildItem dist -Recurse -File | Select-Object FullName, Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vsgn.CAD
+          path: Vsgn.CAD.zip
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME Vsgn.CAD.zip --title "Vsgn.CAD $env:GITHUB_REF_NAME" --generate-notes

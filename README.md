@@ -1,22 +1,25 @@
 # Vsgn.CAD
 
-Bộ tool cho AutoCAD, viết bằng AutoLISP. Cài vào thư mục của user, không cần quyền admin.
+Ribbon tools for AutoCAD 2025, 2026 and 2027. Installs per user, no admin rights needed.
 
-## Cài đặt / cập nhật
+## Install or update
 
-1. Trên trang repo, bấm **Code > Download ZIP** rồi giải nén.
-2. Copy thư mục `Vsgn.CAD.bundle` vào `%APPDATA%\Autodesk\ApplicationPlugins` (chưa có thì tạo mới, đã có bản cũ thì chép đè).
-3. Nếu từng cài bản tên cũ, xóa thư mục `T2Tools.bundle` ở cùng chỗ đó.
-4. Mở lại AutoCAD. Nếu được hỏi về bảo mật, chọn **Always Load**.
+1. Download `Vsgn.CAD.zip` from [Releases](https://github.com/t2narch-hub/Vsgn.CAD/releases/latest) and extract it.
+2. Close AutoCAD and run `Install.bat`.
+3. Start AutoCAD. Choose **Always Load** if asked.
 
-Command line hiện `Vsgn.CAD da load` là được.
+Manual install: copy `Vsgn.CAD.bundle` into `%APPDATA%\Autodesk\ApplicationPlugins`.
+Do not use `C:\ProgramData`; bundles there may not load in AutoCAD 2026.
 
-## Lệnh
+## Tools (Vsgn.CAD tab)
 
-| Lệnh | Chức năng |
-|---|---|
-| `DONVI` | Đổi đơn vị file đang mở (mm, cm, m, inch, feet), tùy chọn scale toàn bộ Model theo đơn vị mới |
-| `SC2P` | Chọn đối tượng, nhấp 2 điểm, nhập kích thước đúng để scale về kích thước đó |
+| Button | Command | What it does |
+|---|---|---|
+| Drawing Units | `QUICKUNITS` | Changes the drawing unit, with an option to rescale model space |
+| Scale by 2 Points | `SCALE2P` | Scales objects so that a picked distance matches an exact value |
 
-Sau khi scale bằng `DONVI`, kiểm tra lại tỉ lệ viewport và cỡ chữ dim.
-`SC2P` giữ nguyên vị trí điểm nhấp đầu tiên và bỏ qua đối tượng trên layer khóa.
+After rescaling model space, check viewport scales and dimension text size.
+
+## Build
+
+GitHub Actions builds every push. Pushing a `v*` tag publishes a release.
