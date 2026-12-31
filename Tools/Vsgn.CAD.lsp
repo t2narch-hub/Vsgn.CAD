@@ -349,9 +349,10 @@
     (if (= answer 2) (vsgn:pdf-pick)))
   (= answer 1))
 
-;; File dialog with a box to paste a path into. Sets pdf and page; T when OK was pressed.
-(defun vsgn:pdf-file (/ answer pick)
-  (setq pdf (if *vsgn-pdf* *vsgn-pdf* "") page 1 answer 2)
+;; Box to paste a folder or a PDF path into. A folder opens the file window right there, and the
+;; file picked in it is used at once. Sets pdf and page; T when there is a file.
+(defun vsgn:pdf-file (/ answer start pick)
+  (setq pdf (if *vsgn-pdf-dir* *vsgn-pdf-dir* "") page 1 answer 2)
   (while (= answer 2)
     (if (vsgn:open-dialog "vsgn_pdf_file")
       (progn
@@ -363,23 +364,35 @@
         (setq answer (start_dialog)))
       (setq answer 0))
     (vsgn:close-dialog)
-    (if (and (= answer 2)
-             (setq pick (getfiled "Select a PDF drawing"
-                          (if (findfile pdf) pdf (getvar "DWGPREFIX")) "pdf" 0)))
-      (setq pdf pick)))
-  (if (= answer 1) (setq *vsgn-pdf* pdf))
+    (if (= answer 2)
+      (progn
+        (setq start (vsgn:pdf-folder pdf)
+              pick (getfiled "Select a PDF drawing"
+                     (if start (strcat start "\\") (getvar "DWGPREFIX")) "pdf" 0))
+        (if pick (setq pdf pick answer 1)))))
+  (if (= answer 1) (setq *vsgn-pdf-dir* (vl-filename-directory pdf)))
   (= answer 1))
+
+;; The folder itself, or the folder of a file; nil when it does not exist
+(defun vsgn:pdf-folder (path)
+  (cond
+    ((= path "") nil)
+    ((vl-file-directory-p path) path)
+    ((and (/= (vl-filename-directory path) "") (vl-file-directory-p (vl-filename-directory path)))
+     (vl-filename-directory path))))
 
 ;; "Copy as path" in Windows puts quotes around the path
 (defun vsgn:pdf-read ()
-  (setq pdf (vl-string-trim "\" \t" (get_tile "path"))
+  (setq pdf (vl-string-right-trim "\\/" (vl-string-trim "\" \t" (get_tile "path")))
         page (max 1 (atoi (get_tile "page")))))
 
 (defun vsgn:pdf-file-ok ()
   (vsgn:pdf-read)
-  (if (and (wcmatch (strcase pdf) "*`.PDF") (/= (vl-filename-directory pdf) "") (findfile pdf))
-    (done_dialog 1)
-    (set_tile "hint" "PDF not found. Paste the full path of a .pdf file.")))
+  (cond
+    ((or (= pdf "") (vl-file-directory-p pdf)) (done_dialog 2))
+    ((and (wcmatch (strcase pdf) "*`.PDF") (/= (vl-filename-directory pdf) "") (findfile pdf))
+     (done_dialog 1))
+    (T (set_tile "hint" "Folder or PDF not found. Check the path."))))
 
 (defun vsgn:finish-command (/ i)
   (setq i 0)

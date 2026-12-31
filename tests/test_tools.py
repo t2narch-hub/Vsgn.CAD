@@ -116,7 +116,7 @@ def reset(ins=6, q=(), pre=None, tile=1, ents=LINES, blocks=(), user=()):
     A.dimstyles = {'ISO-25': {0: 'DIMSTYLE', 2: 'ISO-25', 40: 1.0, 41: 2.0, 140: 2.5, 142: 0.0, 73: 1, 176: 3, 271: 2, 340: ('STYLE', 'Romans')}}
     A.styles = {'Standard': {0: 'STYLE', 2: 'Standard', 40: 0.0, 5: 'AA'}, 'Romans': {0: 'STYLE', 2: 'Romans', 40: 0.0, 5: 'AB'}, 'Fixed': {0: 'STYLE', 2: 'Fixed', 40: 3.0, 5: 'AC'}}
     A.sv.update(FILEDIA=1, OSMODE=35, PDFIMPORTFILTER=8, PDFIMPORTMODE=6, MEASUREMENT=0, DWGPREFIX='C:\\\\Work\\\\')
-    A.grips_only = GRIPS_ONLY; A.sv['PICKADD'] = 0; A.stuck, A.hopeless = STUCK
+    A.asked = []; A.grips_only = GRIPS_ONLY; A.sv['PICKADD'] = 0; A.stuck, A.hopeless = STUCK
     A.moved, A.files, A.opened, A.pdf = {}, set(PRESENT), [], PDF
     A.layers = [Lay('0', N, N, T), Lay('K', T, N, T), Lay('Z', N, T, N)]
 
@@ -266,7 +266,7 @@ F.update({
 class Layers(list):
     def __init__(s): super().__init__(A.layers)
 F.update({
-    'getfiled': lambda *a: A.inp.pop(0), 'getint': ask, 'abs': abs, 'float': float, 'eq': lambda a, b: B(a is b or a == b), 'last': lambda l: l[-1],
+    'getfiled': lambda *a: (A.asked.append(a[1]), A.inp.pop(0))[1], 'vl-file-directory-p': lambda p: B(p == 'C:\\Plans'), 'vl-string-right-trim': lambda c, t: t.rstrip(c), 'getint': ask, 'abs': abs, 'float': float, 'eq': lambda a, b: B(a is b or a == b), 'last': lambda l: l[-1],
     '/': lambda a, *b: math.prod([a] + [1 / x for x in b]) if any(isinstance(x, float) for x in (a, *b)) else a // b[0],
     '<=': lambda *a: B(all(x <= y for x, y in zip(a, a[1:]))), '>=': lambda a, b: B(a >= b), 'vl-sort': lambda l, f: sorted(l or [], key=functools.cmp_to_key(lambda a, b: -1 if true(call(f, [a, b])) else 1)),
     'vla-getboundingbox': get_box, 'vla-scaleentity': scale_entity, 'vlax-3d-point': lambda p: p, 'vlax-safearray->list': lambda a: a, 'entlast': lambda: list(A.ents)[-1] if A.ents else None, 'findfile': lambda p: p if p in A.files else None,
@@ -425,8 +425,14 @@ PDF = {'i': {0: 'IMAGE', 10: [0.0, 0.0, 0.0]}}; assert 'scanned' in run('PDF2CAD
 PDF = {}; assert 'Nothing' in run('PDF2CAD', user=[('path', PATH), OK]) and untouched()
 run('PDF2CAD', user=[CANCEL]); assert not A.cmds
 # Wrong path stays open, Browse fills it in
-PDF = {**SHEET}; env['*vsgn-pdf*'] = None
-run('PDF2CAD', q=[PATH], user=[('path', 'nothing'), OK, ('browse', None), OK, OK]); assert A.opened
+PDF = {**SHEET}; env['*vsgn-pdf-dir*'] = None
+run('PDF2CAD', q=[PATH], user=[('path', 'nothing'), OK, ('browse', None), OK]); assert A.opened and A.asked == [A.sv['DWGPREFIX']]
+# A pasted folder opens the file window there; the picked file is used at once and the folder remembered
+for typed in ('C:\\Plans', '"C:\\Plans\\"', 'C:\\Plans\\gone.pdf'):
+    env['*vsgn-pdf-dir*'] = None
+    run('PDF2CAD', q=[PATH], user=[('path', typed), OK if 'gone' not in typed else ('browse', None), OK])
+    assert A.asked == ['C:\\Plans\\'] and A.opened, A.asked
+run('PDF2CAD', q=[None], user=[OK, CANCEL]); assert A.asked == ['C:\\Plans\\'] and not A.cmds  # Enter alone: last folder
 # Two picked points give the exact scale; Esc while picking changes nothing
 run('PDF2CAD', q=[[0.0, 0.0, 0.0], [86.0, 0.0, 0.0], 8601.0], user=[('path', PATH), OK, ('pick', None), OK])
 assert abs(got() - 8601 / 86) < 1e-4 and 'by you' in A.tiles['real'] and A.sv['OSMODE'] == 35

@@ -51,9 +51,9 @@ vsgn_pdf : dialog {
 
 vsgn_pdf_file : dialog {
   label = "PDF to CAD";
-  : text { value = "Paste the path of the PDF, or browse for it."; }
+  : text { value = "Paste a folder or a PDF path, then press Enter."; }
   : row {
-    : edit_box { key = "path"; label = "PDF file:"; edit_width = 70; edit_limit = 255; allow_accept = true; }
+    : edit_box { key = "path"; label = "Folder or PDF:"; edit_width = 70; edit_limit = 255; allow_accept = true; }
     : button { key = "browse"; label = "Browse..."; fixed_width = true; }
   }
   : edit_box { key = "page"; label = "Page:"; edit_width = 6; fixed_width = true; allow_accept = true; }
