@@ -159,7 +159,7 @@ def command(*a):
         assert A.sv['FILEDIA'] == 0 and A.sv['PDFIMPORTFILTER'] == 4 and A.sv['OSMODE'] == 0
         A.cmds.append(a); A.ents = {**A.ents, **A.pdf}
     elif a and a[0] == '_.-WBLOCK': A.cmds.append(a); A.files.add(a[1]); A.saved_units = A.sv['INSUNITS']
-    elif a and a[0] in ('_.UNDO', '_.UCS'): A.cmds.append(a)
+    elif a and a[0] in ('_.UNDO', '_.UCS', '_.ISOLATEOBJECTS', '_.ZOOM'): A.cmds.append(a)
     else: raise AssertionError(a)
 def ask(*a): A.out.append(a[-1]); return A.inp.pop(0)
 def same(a, b, f):
@@ -192,7 +192,8 @@ def new_dialog(name, i):
     A.dlg, A.tiles, A.acts, A.off, A.res = name, {k: '0' for k in dialogs[name]}, {}, set(), None
     return True
 def start_dialog():
-    for k, v in A.press:
+    while A.press:
+        k, v = A.press.pop(0)
         assert k not in A.off, k + ' is disabled'
         if v is not None: A.tiles[key(k)] = v
         if k in A.acts:
@@ -213,7 +214,7 @@ F.update({
     'cons': lambda a, b: [a] + (b or []), 'list': lambda *a: list(a), 'length': lambda l: len(l or []),
     'nth': lambda i, l: l[i], 'member': lambda a, l: B(a in (l or [])), 'mapcar': lambda f, l: [call(f, [x]) for x in l],
     'assoc': lambda k, l: next((r for r in l or [] if r[0] == k), None),
-    'strcat': lambda *a: ''.join(a), 'itoa': lambda x: str(int(x)), 'atoi': lambda s: int((re.match(r'\s*[+-]?\d+', s) or ['0'])[0]), 'strcase': str.upper, 'wcmatch': wcmatch,
+    'strcat': lambda *a: ''.join(a), 'itoa': lambda x: str(int(x)), 'atoi': lambda s: int((re.match(r'\s*[+-]?\d+', s) or ['0'])[0]), 'strcase': str.upper, 'vl-string-trim': lambda c, t: t.strip(c), 'wcmatch': wcmatch,
     'rtos': lambda v, *a: '%.*f' % (a[1] if len(a) > 1 else 4, v),
     'princ': lambda *a: A.out.append(a[0]) if a else None, 'alert': lambda s: A.out.append('ALERT ' + s),
     'getvar': lambda k: A.sv[k], 'setvar': lambda k, v: A.sv.__setitem__(k, v),
@@ -269,7 +270,7 @@ F.update({
     '/': lambda a, *b: math.prod([a] + [1 / x for x in b]) if any(isinstance(x, float) for x in (a, *b)) else a // b[0],
     '<=': lambda *a: B(all(x <= y for x, y in zip(a, a[1:]))), '>=': lambda a, b: B(a >= b), 'vl-sort': lambda l, f: sorted(l or [], key=functools.cmp_to_key(lambda a, b: -1 if true(call(f, [a, b])) else 1)),
     'vla-getboundingbox': get_box, 'vla-scaleentity': scale_entity, 'vlax-3d-point': lambda p: p, 'vlax-safearray->list': lambda a: a, 'entlast': lambda: list(A.ents)[-1] if A.ents else None, 'findfile': lambda p: p if p in A.files else None,
-    'vl-filename-directory': lambda p: p.rsplit('\\', 1)[0], 'vl-filename-base': lambda p: p.rsplit('\\', 1)[1].rsplit('.', 1)[0],
+    'vl-filename-directory': lambda p: p.rsplit('\\', 1)[0] if '\\' in p else '', 'vl-filename-base': lambda p: p.rsplit('\\', 1)[1].rsplit('.', 1)[0],
     'vl-string-search': lambda f, s: s.index(f) if f in s else None, 'min': min, 'max': max, '+': lambda a, b: a + b,
     'vla-get-documents': lambda a: 'docs', 'vla-open': lambda d, p: p, 'vla-activate': lambda p: A.opened.append(p), 'vla-zoomextents': lambda a: None})
 for p in ('Lock', 'Freeze', 'LayerOn'):
@@ -377,11 +378,11 @@ run('QUICKDIM', ents=D, q=[['d2']]); assert not A.cmds
 def text(t): return {0: 'MTEXT', 1: t, 8: '0', 410: 'Model', 10: [30.0, 30.0, 0.0]}
 def line(x, y): return {0: 'LWPOLYLINE', 8: '0', 410: 'Model', 10: [x, y]}
 SHEET = {'p1': line(0.0, 0.0), 'p2': line(821.0, 574.0)}
-PATH = 'C:\\Plans\\A-101.pdf'
+PATH = 'C:\\Plans\\A-101.pdf'; PRESENT = [PATH]
 names = lambda: [c[0] if isinstance(c[0], str) else c[0][0] for c in A.cmds]
 untouched = lambda: A.sv['FILEDIA'] == 1 and A.sv['PDFIMPORTFILTER'] == 8 and A.sv['OSMODE'] == 35 and A.cmds[-1] == ('_.UNDO', '_Back')
 PDF = {**SHEET, 't1': text('SCALE 1 : 100 @ A1'), 't2': text('1:20'), 't3': text('RAMP 1:12'), 't4': text('1:20'), 't5': text('11:30')}
-run('PDF2CAD', q=[PATH, None], user=[OK])
+run('PDF2CAD', user=[('path', PATH), OK, OK])
 assert A.tiles['found'] == 'Scale written on the sheet: 1:20, 1:100' and A.tiles['size'].endswith('821 x 574 mm'), A.tiles
 scale = next(c for c in A.cmds if isinstance(c[0], tuple))[0]
 assert scale[-1] == 100 and scale[1] == list(PDF) and A.saved_units == 4 and untouched()
@@ -409,20 +410,30 @@ def sheet(real, written, spans=(8400, 7200, 6000, 8400), noise=True, shift=0.0):
 def line2(x1, y1, x2, y2): return {0: 'LWPOLYLINE', 8: '0', 410: 'Model', 10: [x1, y1], 'more': [[x2, y2]]}
 got = lambda: next(c for c in A.cmds if isinstance(c[0], tuple))[0][-1]
 for real, written, kw in ((100, 100, {}), (200, 100, {}), (200.24, 100, {}), (50, 0, {}), (141.42, 100, {'shift': 1.0}), (75.3, 0, {})):
-    PDF = sheet(real, written, **kw); run('PDF2CAD', q=[PATH, None], user=[OK])
+    PDF = sheet(real, written, **kw); run('PDF2CAD', user=[('path', PATH), OK, OK])
     assert abs(got() - real) < real * 1e-4, (real, got(), A.tiles)
     assert ('differ' in A.tiles['hint']) == (written not in (0, real)), A.tiles
 # Random numbers without matching lines are not trusted
-PDF = {k: v for k, v in sheet(100, 50).items() if k[0] not in 'nmhv'}; run('PDF2CAD', q=[PATH, None], user=[OK])
+PDF = {k: v for k, v in sheet(100, 50).items() if k[0] not in 'nmhv'}; run('PDF2CAD', user=[('path', PATH), OK, OK])
 assert got() == 50 and 'No readable' in A.tiles['real']
 # Page 2, name taken, inches, no scale on the sheet
-PDF = {'p1': line(0.0, 0.0), 'p2': line(33.0, 23.0)}; PRESENT = ['C:\\Plans\\A-101_P2.dwg']
-run('PDF2CAD', q=[PATH, 2], user=[('scale', 'x'), OK, ('scale', '50'), OK])
+PDF = {'p1': line(0.0, 0.0), 'p2': line(33.0, 23.0)}; PRESENT = [PATH, 'C:\\Plans\\A-101_P2.dwg']
+run('PDF2CAD', user=[('path', '"' + PATH + '"'), ('page', '2'), OK, ('scale', 'x'), OK, ('scale', '50'), OK])
 assert abs(next(c for c in A.cmds if isinstance(c[0], tuple))[0][-1] - 1270) < 1e-9 and A.opened == ['C:\\Plans\\A-101_P2_2.dwg']
-run('PDF2CAD', q=[PATH, None], user=[CANCEL]); assert not A.opened and '_.-WBLOCK' not in names() and untouched()
-PDF = {'i': {0: 'IMAGE', 10: [0.0, 0.0, 0.0]}}; assert 'scanned' in run('PDF2CAD', q=[PATH, None]) and untouched()
-PDF = {}; assert 'Nothing' in run('PDF2CAD', q=[PATH, None]) and untouched()
-run('PDF2CAD', q=[None]); assert not A.cmds
+run('PDF2CAD', user=[('path', PATH), OK, CANCEL]); assert not A.opened and '_.-WBLOCK' not in names() and untouched()
+PDF = {'i': {0: 'IMAGE', 10: [0.0, 0.0, 0.0]}}; assert 'scanned' in run('PDF2CAD', user=[('path', PATH), OK]) and untouched()
+PDF = {}; assert 'Nothing' in run('PDF2CAD', user=[('path', PATH), OK]) and untouched()
+run('PDF2CAD', user=[CANCEL]); assert not A.cmds
+# Wrong path stays open, Browse fills it in
+PDF = {**SHEET}; env['*vsgn-pdf*'] = None
+run('PDF2CAD', q=[PATH], user=[('path', 'nothing'), OK, ('browse', None), OK, OK]); assert A.opened
+# Two picked points give the exact scale; Esc while picking changes nothing
+run('PDF2CAD', q=[[0.0, 0.0, 0.0], [86.0, 0.0, 0.0], 8601.0], user=[('path', PATH), OK, ('pick', None), OK])
+assert abs(got() - 8601 / 86) < 1e-4 and 'by you' in A.tiles['real'] and A.sv['OSMODE'] == 35
+run('PDF2CAD', q=[None], user=[('path', PATH), OK, ('pick', None), OK]); assert got() == 100
+# The drawing from the site: 8600 and 9000 on a page that is 0.0113% too large
+PDF = sheet(100 / 1.000113, 100, (8600, 9000, 9000, 4500)); run('PDF2CAD', user=[('path', PATH), OK, OK])
+assert abs(got() * 86.0 * 1.000113 - 8600) < 0.02, got()
 assert 'Model tab' in run('PDF2CAD', tile=0)
 
 # ---------- Ribbon, script and icons fit together ----------

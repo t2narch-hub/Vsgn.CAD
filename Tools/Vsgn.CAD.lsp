@@ -40,7 +40,7 @@
   (foreach v *vsgn-vars* (setvar (car v) (cdr v)))
   (setq *vsgn-vars* nil)
   (if *vsgn-saved* (vsgn:restore-layers))
-  (if *vsgn-dcl* (progn (unload_dialog *vsgn-dcl*) (setq *vsgn-dcl* nil)))
+  (vsgn:close-dialog)
   (setvar "CMDECHO" *vsgn-echo*)
   (vla-EndUndoMark (vsgn:doc))
   (princ))
@@ -200,16 +200,30 @@
     (if near (setq ratios (cons (/ (+ (car a) (cdr near)) 2.0 (car near)) ratios))))
   (if ratios (cdr (vsgn:agree ratios 0.02))))
 
+;; Total value over total length of the (value . length) pairs whose ratio is within tol of near
+(defun vsgn:overall (pairs near tol / v d)
+  (setq v 0.0 d 0.0)
+  (foreach p pairs
+    (if (< (abs (- (/ (car p) (cdr p)) near)) (* near tol))
+      (setq v (+ v (car p)) d (+ d (cdr p)))))
+  (if (> d 0) (/ v d) near))
+
 ;; Measures every text against the lines around it for a guessed ratio: (agreeing . ratio) or nil
-(defun vsgn:measure (texts guess / half p q ratios best)
+(defun vsgn:measure (texts guess / half p q pairs ratios best near)
   (foreach a texts
     (setq half (/ (car a) 2.0 guess)
           p (vsgn:nearest (- (cadr a) half) (nth 4 a) (cadddr a))
           q (vsgn:nearest (+ (cadr a) half) (nth 4 a) (cadddr a)))
-    (if (and p q (> q p)) (setq ratios (cons (/ (car a) (- q p)) ratios))))
+    (if (and p q (> q p))
+      (setq pairs (cons (cons (float (car a)) (- q p)) pairs)
+            ratios (cons (/ (car a) (- q p)) ratios))))
   (setq best (if ratios (vsgn:agree ratios 0.001)))
   ;; At least three, and most of those that could be measured
-  (if (and best (>= (car best) 3) (>= (* 2 (car best)) (length ratios))) best))
+  (if (and best (>= (car best) 3) (>= (* 2 (car best)) (length ratios)))
+    (progn
+      ;; Long dimensions weigh most: they carry the smallest rounding error
+      (setq near (vsgn:overall pairs (cdr best) 0.001))
+      (cons (car best) (vsgn:overall pairs near 0.0002)))))
 
 (defun vsgn:first (n items / out)
   (foreach i items (if (> n 0) (setq out (cons i out) n (1- n))))
@@ -230,7 +244,7 @@
   (if best
     (progn
       (setq s (/ (cdr best) unit))
-      (foreach n *vsgn-scales* (if (< (abs (- s n)) (* n 0.0005)) (setq s n)))
+      (foreach n *vsgn-scales* (if (< (abs (- s n)) (* n 0.00001)) (setq s n)))
       (cons (car best) (float s)))))
 
 ;; Goes through everything after before: fills ss, scales ((100 . points) ...), lines, nums, hors,
@@ -279,28 +293,93 @@
     (progn (setq factor n) (done_dialog 1))
     (set_tile "hint" "Enter a scale greater than 0, for example 100.")))
 
-;; Asks for the scale. T when OK was pressed.
-(defun vsgn:pdf-ask (/ best real text)
-  (setq real (vsgn:dim-scale) best (vsgn:best-scale) text "")
-  (if (vsgn:open-dialog "vsgn_pdf")
+;; Lets the user measure one known distance on the imported sheet. Sets picked.
+(defun vsgn:pdf-pick (/ p1 p2 d snap)
+  (command "_.ISOLATEOBJECTS" ss "") ; The open drawing may lie underneath
+  (vsgn:finish-command)
+  (command "_.ZOOM" "_Object" ss "")
+  (vsgn:finish-command)
+  (setq snap (cdr (assoc "OSMODE" *vsgn-vars*)))
+  (setvar "OSMODE" (if (or (= snap 0) (>= snap 16384)) 37 snap)) ; Endpoint, centre, intersection
+  (setq p1 (vsgn:try 'getpoint (list "\nFirst point of a known dimension: ")))
+  (if p1 (setq p2 (vsgn:try 'getpoint (list p1 "\nSecond point: "))))
+  (if (and p2 (> (distance p1 p2) 0))
     (progn
-      (foreach s scales (setq text (strcat text (if (= text "") "" ", ") "1:" (itoa (car s)))))
-      (set_tile "found"
-        (if best (strcat "Scale written on the sheet: " text) "No scale written on the sheet."))
-      (set_tile "real"
-        (if real
-          (strcat "Measured from " (itoa (car real)) " dimensions: 1:" (vsgn:num (cdr real)))
-          "No readable dimensions. Check the scale and measure one dimension afterwards."))
-      (set_tile "scale" (cond (real (vsgn:num (cdr real))) (best (itoa best)) (T "100")))
-      (if (and real best (> (abs (- (cdr real) best)) (* best 0.001)))
-        (set_tile "hint" "The dimensions differ from the written scale. The dimensions are used."))
-      (set_tile "size"
-        (strcat "Printed size of the content: " (rtos (* unit (- x2 x1)) 2 0) " x "
-                (rtos (* unit (- y2 y1)) 2 0) " mm"))
-      (set_tile "file" (strcat "Saves as: " (vl-filename-base dwg) ".dwg"))
-      (action_tile "accept" "(vsgn:pdf-ok)")
-      (mode_tile "scale" 2)
-      (= 1 (start_dialog)))))
+      (initget 6)
+      (setq d (vsgn:try 'getdist (list "\nReal distance in millimeters: ")))
+      (if d (setq picked (/ d (distance p1 p2) unit)))))
+  (setvar "OSMODE" 0))
+
+;; Result of a prompt, nil when it was cancelled with Esc
+(defun vsgn:try (fun args / r)
+  (setq r (vl-catch-all-apply fun args))
+  (if (vl-catch-all-error-p r) nil r))
+
+(defun vsgn:close-dialog ()
+  (if *vsgn-dcl* (progn (unload_dialog *vsgn-dcl*) (setq *vsgn-dcl* nil))))
+
+;; Asks for the scale. T when OK was pressed.
+(defun vsgn:pdf-ask (/ best real picked text answer)
+  (setq real (vsgn:dim-scale) best (vsgn:best-scale) text "" answer 2)
+  (foreach s scales (setq text (strcat text (if (= text "") "" ", ") "1:" (itoa (car s)))))
+  (while (= answer 2)
+    (if (vsgn:open-dialog "vsgn_pdf")
+      (progn
+        (set_tile "found"
+          (if best (strcat "Scale written on the sheet: " text) "No scale written on the sheet."))
+        (set_tile "real"
+          (cond
+            (picked (strcat "Measured by you: 1:" (vsgn:num picked)))
+            (real (strcat "Measured from " (itoa (car real)) " dimensions: 1:" (vsgn:num (cdr real))))
+            (T "No readable dimensions. Use Pick 2 points for an exact result.")))
+        (set_tile "scale"
+          (cond (picked (vsgn:num picked)) (real (vsgn:num (cdr real))) (best (itoa best)) (T "100")))
+        (if (and (not picked) real best (> (abs (- (cdr real) best)) (* best 0.001)))
+          (set_tile "hint" "The dimensions differ from the written scale. The dimensions are used."))
+        (set_tile "size"
+          (strcat "Printed size of the content: " (rtos (* unit (- x2 x1)) 2 0) " x "
+                  (rtos (* unit (- y2 y1)) 2 0) " mm"))
+        (set_tile "file" (strcat "Saves as: " (vl-filename-base dwg) ".dwg"))
+        (action_tile "accept" "(vsgn:pdf-ok)")
+        (action_tile "pick" "(done_dialog 2)")
+        (mode_tile "scale" 2)
+        (setq answer (start_dialog)))
+      (setq answer 0))
+    (vsgn:close-dialog)
+    (if (= answer 2) (vsgn:pdf-pick)))
+  (= answer 1))
+
+;; File dialog with a box to paste a path into. Sets pdf and page; T when OK was pressed.
+(defun vsgn:pdf-file (/ answer pick)
+  (setq pdf (if *vsgn-pdf* *vsgn-pdf* "") page 1 answer 2)
+  (while (= answer 2)
+    (if (vsgn:open-dialog "vsgn_pdf_file")
+      (progn
+        (set_tile "path" pdf)
+        (set_tile "page" (itoa page))
+        (action_tile "browse" "(vsgn:pdf-read) (done_dialog 2)")
+        (action_tile "accept" "(vsgn:pdf-file-ok)")
+        (mode_tile "path" 2)
+        (setq answer (start_dialog)))
+      (setq answer 0))
+    (vsgn:close-dialog)
+    (if (and (= answer 2)
+             (setq pick (getfiled "Select a PDF drawing"
+                          (if (findfile pdf) pdf (getvar "DWGPREFIX")) "pdf" 0)))
+      (setq pdf pick)))
+  (if (= answer 1) (setq *vsgn-pdf* pdf))
+  (= answer 1))
+
+;; "Copy as path" in Windows puts quotes around the path
+(defun vsgn:pdf-read ()
+  (setq pdf (vl-string-trim "\" \t" (get_tile "path"))
+        page (max 1 (atoi (get_tile "page")))))
+
+(defun vsgn:pdf-file-ok ()
+  (vsgn:pdf-read)
+  (if (and (wcmatch (strcase pdf) "*`.PDF") (/= (vl-filename-directory pdf) "") (findfile pdf))
+    (done_dialog 1)
+    (set_tile "hint" "PDF not found. Paste the full path of a .pdf file.")))
 
 (defun vsgn:finish-command (/ i)
   (setq i 0)
@@ -312,12 +391,7 @@
   (setq *error* vsgn:failed)
   (cond
     ((= 0 (getvar "TILEMODE")) (alert "Switch to the Model tab first."))
-    ((setq pdf (getfiled "Select a PDF drawing"
-                 (if *vsgn-pdf-dir* *vsgn-pdf-dir* (getvar "DWGPREFIX")) "pdf" 0))
-     (setq *vsgn-pdf-dir* (strcat (vl-filename-directory pdf) "\\"))
-     (initget 6)
-     (setq page (getint "\nPage number <1>: "))
-     (if (null page) (setq page 1))
+    ((vsgn:pdf-file)
      (setq dwg (vsgn:pdf-dwg pdf page) before (entlast))
      (setq *vsgn-echo* (getvar "CMDECHO"))
      (setvar "CMDECHO" 0)
@@ -362,7 +436,7 @@
   (vsgn:set-var "PDFIMPORTMODE" 6))  ; Join segments, keep lineweights, no block
 
 (defun vsgn:pdf-end ()
-  (if *vsgn-dcl* (progn (unload_dialog *vsgn-dcl*) (setq *vsgn-dcl* nil)))
+  (vsgn:close-dialog)
   (command "_.UNDO" "_Back")
   (vsgn:finish-command)
   (foreach v *vsgn-vars* (setvar (car v) (cdr v)))

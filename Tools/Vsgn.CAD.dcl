@@ -39,9 +39,24 @@ vsgn_pdf : dialog {
   label = "PDF to CAD";
   : text { key = "real"; width = 60; }
   : text { key = "found"; width = 60; }
-  : edit_box { key = "scale"; label = "Drawing scale 1 :"; edit_width = 10; allow_accept = true; }
+  : row {
+    : edit_box { key = "scale"; label = "Drawing scale 1 :"; edit_width = 14; allow_accept = true; }
+    : button { key = "pick"; label = "Pick 2 points <"; fixed_width = true; }
+  }
   : text { key = "size"; width = 56; }
   : text { key = "file"; width = 56; }
   : text { key = "hint"; width = 66; }
+  ok_cancel;
+}
+
+vsgn_pdf_file : dialog {
+  label = "PDF to CAD";
+  : text { value = "Paste the path of the PDF, or browse for it."; }
+  : row {
+    : edit_box { key = "path"; label = "PDF file:"; edit_width = 70; edit_limit = 255; allow_accept = true; }
+    : button { key = "browse"; label = "Browse..."; fixed_width = true; }
+  }
+  : edit_box { key = "page"; label = "Page:"; edit_width = 6; fixed_width = true; allow_accept = true; }
+  : text { key = "hint"; width = 60; }
   ok_cancel;
 }
