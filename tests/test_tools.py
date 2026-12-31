@@ -106,7 +106,7 @@ class A: pass  # Current state of the mocked application
 LINES = {'a': {0: 'LINE', 8: '0', 410: 'Model'}, 'b': {0: 'LINE', 8: 'K', 410: 'Model'}, 'c': {0: 'LINE', 8: 'Z', 410: 'Model'}}
 def hatch(lay, tab='Model', solid=1, grad=0): return {0: 'HATCH', 8: lay, 410: tab, 70: solid, 450: grad}
 
-PDF, PRESENT = {}, []
+PDF, PRESENT, STUCK = {}, [], ((), ())
 def reset(ins=6, q=(), pre=None, tile=1, ents=LINES, blocks=(), user=()):
     """q: answers to prompts. user: dialog actions in order, as (tile, value)."""
     A.sv = {'INSUNITS': ins, 'CMDECHO': 1, 'CMDACTIVE': 0, 'TILEMODE': tile, 'LUNITS': 4}
@@ -116,6 +116,7 @@ def reset(ins=6, q=(), pre=None, tile=1, ents=LINES, blocks=(), user=()):
     A.dimstyles = {'ISO-25': {0: 'DIMSTYLE', 2: 'ISO-25', 40: 1.0, 41: 2.0, 140: 2.5, 142: 0.0, 73: 1, 176: 3, 271: 2, 340: ('STYLE', 'Romans')}}
     A.styles = {'Standard': {0: 'STYLE', 2: 'Standard', 40: 0.0, 5: 'AA'}, 'Romans': {0: 'STYLE', 2: 'Romans', 40: 0.0, 5: 'AB'}, 'Fixed': {0: 'STYLE', 2: 'Fixed', 40: 3.0, 5: 'AC'}}
     A.sv.update(FILEDIA=1, OSMODE=35, PDFIMPORTFILTER=8, PDFIMPORTMODE=6, MEASUREMENT=0, DWGPREFIX='C:\\\\Work\\\\')
+    A.sv['PICKADD'] = 0; A.stuck, A.hopeless = STUCK
     A.moved, A.files, A.opened, A.pdf = {}, set(PRESENT), [], PDF
     A.layers = [Lay('0', N, N, T), Lay('K', T, N, T), Lay('Z', N, T, N)]
 
@@ -131,8 +132,19 @@ def ssget(*a):
     if a and a[0] == '_X':
         return [e for e, d in A.ents.items() if all(d[f[0]] == f[2] for f in a[1])] or None
     return A.inp.pop(0)
+def grow(e, base, f):
+    if 'box' in data(e): A.ents = {**A.ents, e: {**data(e), 'box': tuple([b + (v - b) * f for v, b in zip(p, base)] for p in data(e)['box'])}}
+def scale_entity(e, base, f):
+    if e in A.hopeless: raise PermissionError('cannot scale')
+    grow(e, base, f)
+def get_box(e, a, b):
+    if 'box' not in data(e): raise PermissionError('no box')
+    env.update({a: data(e)['box'][0], b: data(e)['box'][1]})
 def command(*a):
-    if a and a[0] == '_.SCALE': A.cmds.append((a, state()))
+    if a and a[0] == '_.SCALE':
+        A.cmds.append((a, state()))
+        for e in a[1]:
+            if e not in A.stuck: grow(e, a[4], a[5])
     elif a[0] == '_.-DIMSTYLE':
         A.cmds.append(a)
         if a[1] == '_Restore':
@@ -150,6 +162,9 @@ def command(*a):
     elif a and a[0] in ('_.UNDO', '_.UCS'): A.cmds.append(a)
     else: raise AssertionError(a)
 def ask(*a): A.out.append(a[-1]); return A.inp.pop(0)
+def same(a, b, f):
+    if isinstance(a, list) and isinstance(b, list): return len(a) == len(b) and all(same(x, y, f) for x, y in zip(a, b))
+    return a == b or bool(f) and isinstance(a, (int, float)) and isinstance(b, (int, float)) and abs(a - b) <= f
 def tblnext(t, *first):
     A.bi = 0 if first else A.bi + 1
     if A.bi < len(A.blocks):
@@ -205,7 +220,7 @@ F.update({
     'initget': lambda *a: None, 'getpoint': ask, 'getdist': ask, 'command': command, 'ssget': ssget,
     'sssetfirst': lambda a, b: None, 'ssadd': lambda *a: a[1].append(a[0]) if a else [], 'sslength': len, 'ssname': lambda s, i: s[i],
     '1+': lambda x: x + 1, '1-': lambda x: x - 1, '-': lambda a, b: a - b, '/': lambda a, b: a / b, 'logand': lambda a, b: a & b,
-    'equal': lambda a, b, f=0: B(abs(a - b) <= f if f else a == b), 'distance': math.dist, 'trans': lambda p, a, b: p,
+    'equal': lambda a, b, f=0: B(same(a, b, f)), 'distance': math.dist, 'trans': lambda p, a, b: p,
     'entget': lambda e, *apps: [[k, *v] if isinstance(v, list) else [k, '.', v] for k, v in data(e).items() if k not in ('more', 'box')] + [[10, *v] for v in data(e).get('more', [])], 'entnext': entnext, 'tblnext': tblnext,
     'tblsearch': lambda t, n: next(([[70, '.', (4 if l.Lock == T else 0) + (1 if l.Freeze == T else 0)]] for l in A.layers if l.n == n), None),
     'load_dialog': load_dialog, 'unload_dialog': lambda i: None, 'new_dialog': new_dialog, 'start_dialog': start_dialog,
@@ -253,7 +268,7 @@ F.update({
     'getfiled': lambda *a: A.inp.pop(0), 'getint': ask, 'abs': abs, 'float': float, 'eq': lambda a, b: B(a is b or a == b), 'last': lambda l: l[-1],
     '/': lambda a, *b: math.prod([a] + [1 / x for x in b]) if any(isinstance(x, float) for x in (a, *b)) else a // b[0],
     '<=': lambda *a: B(all(x <= y for x, y in zip(a, a[1:]))), '>=': lambda a, b: B(a >= b), 'vl-sort': lambda l, f: sorted(l or [], key=functools.cmp_to_key(lambda a, b: -1 if true(call(f, [a, b])) else 1)),
-    'vla-getboundingbox': lambda e, a, b: env.update({a: data(e)['box'][0], b: data(e)['box'][1]}), 'vlax-safearray->list': lambda a: a, 'entlast': lambda: list(A.ents)[-1] if A.ents else None, 'findfile': lambda p: p if p in A.files else None,
+    'vla-getboundingbox': get_box, 'vla-scaleentity': scale_entity, 'vlax-3d-point': lambda p: p, 'vlax-safearray->list': lambda a: a, 'entlast': lambda: list(A.ents)[-1] if A.ents else None, 'findfile': lambda p: p if p in A.files else None,
     'vl-filename-directory': lambda p: p.rsplit('\\', 1)[0], 'vl-filename-base': lambda p: p.rsplit('\\', 1)[1].rsplit('.', 1)[0],
     'vl-string-search': lambda f, s: s.index(f) if f in s else None, 'min': min, 'max': max, '+': lambda a, b: a + b,
     'vla-get-documents': lambda a: 'docs', 'vla-open': lambda d, p: p, 'vla-activate': lambda p: A.opened.append(p), 'vla-zoomextents': lambda a: None})
@@ -288,6 +303,15 @@ run('SCALE2P', q=[['a', 'b'], [0, 0, 0], [3, 4, 0], 1250.0]); assert A.cmds[0][0
 run('SCALE2P', pre=['a', 'c'], q=[[1, 1, 0], [1, 3, 0], 1.0]); assert factor() == .5
 for q in ([['a'], [1, 1, 0], [1, 1, 0]], [['b']], [None]):
     run('SCALE2P', q=q); assert not A.cmds
+
+# Several objects keep their arrangement, also when the SCALE command skips some of them
+def boxed(x): return {0: 'LINE', 8: '0', 410: 'Model', 'box': ([x, 0.0, 0.0], [x + 10.0, 5.0, 0.0])}
+MANY = {'m%d' % i: boxed(20.0 * i) for i in range(5)}
+for STUCK in ((), ()), (('m1', 'm3'), ()), (tuple(MANY), ()):
+    run('SCALE2P', ents={**MANY, 'ray': {0: 'RAY', 8: '0', 410: 'Model'}}, q=[[*MANY, 'ray'], [0.0, 0.0, 0.0], [10.0, 0.0, 0.0], 25.0])
+    assert [A.ents[k]['box'] for k in MANY] == [([50.0 * i, 0.0, 0.0], [50.0 * i + 25.0, 12.5, 0.0]) for i in range(5)] and A.sv['PICKADD'] == 0
+STUCK = (('m1',), ('m1',)); assert 'ALERT 1 object could not' in run('SCALE2P', ents=MANY, q=[list(MANY), [0.0, 0.0, 0.0], [10.0, 0.0, 0.0], 25.0])
+STUCK = ((), ())
 
 # ---------- Remove Solids ----------
 E = {'h1': hatch('0'), 'h2': hatch('K'), 'h3': hatch('0', 'Sheet 1'), 'g': hatch('0', grad=1), 'p': hatch('0', solid=0), **LINES}

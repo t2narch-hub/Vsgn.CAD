@@ -36,7 +36,7 @@
 (defun vsgn:failed (msg)
   (vsgn:end)
   (if (not (wcmatch (strcase msg) "*CANCEL*,*QUIT*,*EXIT*"))
-    (princ (strcat "\nVsgn.CAD error: " msg)))
+    (alert (strcat "Vsgn.CAD could not finish.\n\n" msg))) ; Seen even when the command line is hidden
   (princ))
 
 (defun vsgn:open-dialog (name)
@@ -75,6 +75,30 @@
   (sssetfirst nil nil)
   (command "_.SCALE" ss "" "_non" base factor)
   (while (> (getvar "CMDACTIVE") 0) (command "")))
+
+;; (min max) of an object in world coordinates, nil for objects without a size such as rays
+(defun vsgn:box (e / a b)
+  (if (not (vl-catch-all-error-p
+             (vl-catch-all-apply 'vla-GetBoundingBox (list (vlax-ename->vla-object e) 'a 'b))))
+    (list (vlax-safearray->list a) (vlax-safearray->list b))))
+
+;; Scales the whole selection as one piece around base. Any object that the SCALE command
+;; left as it was is then scaled by itself around the same point. Returns the number that failed.
+(defun vsgn:scale-all (ss base factor / i e box boxes world failed)
+  (setq i 0 failed 0 world (trans base 1 0))
+  (repeat (sslength ss)
+    (setq e (ssname ss i) i (1+ i))
+    (if (setq box (vsgn:box e)) (setq boxes (cons (cons e box) boxes))))
+  (vsgn:scale ss base factor)
+  (if (not (equal factor 1.0 1e-9))
+    (foreach old boxes
+      (if (and (equal (cdr old) (vsgn:box (car old)) 1e-9)
+               (not (and (equal (cadr old) world 1e-9) (equal (caddr old) world 1e-9)))
+               (vl-catch-all-error-p
+                 (vl-catch-all-apply 'vla-ScaleEntity
+                   (list (vlax-ename->vla-object (car old)) (vlax-3d-point world) factor))))
+        (setq failed (1+ failed)))))
+  failed)
 
 ;; ---------- PDF to CAD ----------
 
@@ -419,12 +443,16 @@
     (if (not (vsgn:locked-p (cdr (assoc 8 (entget e))))) (ssadd e out)))
   out)
 
-(defun c:SCALE2P (/ *error* all ss p1 p2 old new)
+(defun c:SCALE2P (/ *error* all ss p1 p2 old new failed)
   (setq *error* vsgn:failed)
   (vsgn:start)
   (setq all (ssget "_I"))
   (if (null all)
-    (progn (princ "\nSelect objects to scale: ") (setq all (ssget))))
+    (progn
+      ;; With PICKADD 0 every click would replace the objects picked before
+      (if (= 0 (getvar "PICKADD")) (vsgn:set-var "PICKADD" 1))
+      (princ "\nSelect objects to scale, then press Enter: ")
+      (setq all (ssget))))
   (if all (setq ss (vsgn:unlocked all)))
   (cond
     ((null all) (princ "\nNothing selected."))
@@ -446,8 +474,10 @@
              (initget 7)
              (setq new (getdist (strcat "\nCurrent distance = " (rtos old)
                                         ". Enter new distance: ")))
-             (vsgn:scale ss p1 (/ new old))
-             (princ (strcat "\n" (vsgn:plural (sslength ss) "object") " scaled: "
+             (setq failed (vsgn:scale-all ss p1 (/ new old)))
+             (if (> failed 0)
+               (alert (strcat (vsgn:plural failed "object") " could not be scaled.")))
+             (princ (strcat "\n" (vsgn:plural (- (sslength ss) failed) "object") " scaled: "
                             (rtos old) " -> " (rtos new)
                             " (factor " (rtos (/ new old) 2 8) ")"))))))))
   (vsgn:end))
