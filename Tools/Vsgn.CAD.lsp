@@ -349,16 +349,20 @@
     (if (= answer 2) (vsgn:pdf-pick)))
   (= answer 1))
 
-;; Box to paste a folder or a PDF path into. A folder opens the file window right there, and the
-;; file picked in it is used at once. Sets pdf and page; T when there is a file.
-(defun vsgn:pdf-file (/ answer start pick)
-  (setq pdf (if *vsgn-pdf-dir* *vsgn-pdf-dir* "") page 1 answer 2)
+;; Large list of the PDFs in a folder, with a box to paste a folder or a PDF path into.
+;; Sets pdf and page; T when a file was chosen.
+(defun vsgn:pdf-file (/ answer folder items filter pick)
+  (setq folder (vsgn:pdf-folder (if *vsgn-pdf-dir* *vsgn-pdf-dir* (vsgn:pdf-trim (getvar "DWGPREFIX"))))
+        filter "" page 1 answer 2)
   (while (= answer 2)
     (if (vsgn:open-dialog "vsgn_pdf_file")
       (progn
-        (set_tile "path" pdf)
         (set_tile "page" (itoa page))
-        (action_tile "browse" "(vsgn:pdf-read) (done_dialog 2)")
+        (set_tile "filter" filter)
+        (vsgn:pdf-show)
+        (action_tile "filter" "(vsgn:pdf-show)")
+        (action_tile "files" "(if (= $reason 4) (vsgn:pdf-open))") ; Double-click
+        (action_tile "browse" "(vsgn:pdf-page) (done_dialog 2)")
         (action_tile "accept" "(vsgn:pdf-file-ok)")
         (mode_tile "path" 2)
         (setq answer (start_dialog)))
@@ -366,12 +370,15 @@
     (vsgn:close-dialog)
     (if (= answer 2)
       (progn
-        (setq start (vsgn:pdf-folder pdf)
-              pick (getfiled "Select a PDF drawing"
-                     (if start (strcat start "\\") (getvar "DWGPREFIX")) "pdf" 0))
+        (setq pick (getfiled "Select a PDF drawing"
+                     (if folder (strcat folder "\\") (getvar "DWGPREFIX")) "pdf" 0))
         (if pick (setq pdf pick answer 1)))))
   (if (= answer 1) (setq *vsgn-pdf-dir* (vl-filename-directory pdf)))
   (= answer 1))
+
+;; "Copy as path" in Windows puts quotes around the path
+(defun vsgn:pdf-trim (path)
+  (vl-string-right-trim "\\/" (vl-string-trim "\" \t" path)))
 
 ;; The folder itself, or the folder of a file; nil when it does not exist
 (defun vsgn:pdf-folder (path)
@@ -381,16 +388,63 @@
     ((and (/= (vl-filename-directory path) "") (vl-file-directory-p (vl-filename-directory path)))
      (vl-filename-directory path))))
 
-;; "Copy as path" in Windows puts quotes around the path
-(defun vsgn:pdf-read ()
-  (setq pdf (vl-string-right-trim "\\/" (vl-string-trim "\" \t" (get_tile "path")))
-        page (max 1 (atoi (get_tile "page")))))
+(defun vsgn:pdf-page () (setq page (max 1 (atoi (get_tile "page"))) filter (get_tile "filter")))
 
-(defun vsgn:pdf-file-ok ()
-  (vsgn:pdf-read)
+(defun vsgn:pdf-date (path / d two)
+  (defun two (n) (strcat (if (< n 10) "0" "") (itoa n)))
+  (if (setq d (vl-file-systime path))
+    (strcat (itoa (car d)) "-" (two (cadr d)) "-" (two (cadddr d)))
+    ""))
+
+;; Shows folder in the list. items holds (kind . name) for every row.
+(defun vsgn:pdf-show (/ files)
+  (vsgn:pdf-page)
+  (setq items nil)
+  (if folder
+    (progn
+      (if (/= (vl-filename-directory folder) "") (setq items (list (cons "up" ".."))))
+      (foreach d (vl-sort (vl-directory-files folder nil -1) '<)
+        (if (not (member d '("." ".."))) (setq items (cons (cons "dir" d) items))))
+      (setq files 0)
+      (foreach f (vl-sort (vl-directory-files folder "*.pdf" 1) '<)
+        (if (or (= filter "") (vl-string-search (strcase filter) (strcase f)))
+          (setq items (cons (cons "pdf" f) items) files (1+ files))))
+      (setq items (reverse items))))
+  (vsgn:fill-list "files" (mapcar 'vsgn:pdf-row items))
+  (set_tile "path" (if folder folder ""))
+  (set_tile "hint" (if folder (strcat (itoa files) " PDF file(s)") "")))
+
+(defun vsgn:pdf-row (item)
   (cond
-    ((or (= pdf "") (vl-file-directory-p pdf)) (done_dialog 2))
-    ((and (wcmatch (strcase pdf) "*`.PDF") (/= (vl-filename-directory pdf) "") (findfile pdf))
+    ((= (car item) "up") "[ Up one folder ]")
+    ((= (car item) "dir") (strcat "[ " (cdr item) " ]"))
+    (T (strcat (cdr item) "\t" (vsgn:pdf-date (strcat folder "\\" (cdr item)))))))
+
+;; Opens the selected row: goes into a folder, or takes the PDF
+(defun vsgn:pdf-open (/ row item)
+  (setq row (get_tile "files"))
+  (if (= row "")
+    (set_tile "hint" "Select a PDF in the list.")
+    (progn
+      (setq item (nth (atoi row) items))
+      (cond
+        ((= (car item) "up") (setq folder (vl-filename-directory folder)) (vsgn:pdf-enter))
+        ((= (car item) "dir") (setq folder (strcat folder "\\" (cdr item))) (vsgn:pdf-enter))
+        (T (vsgn:pdf-page)
+           (setq pdf (strcat folder "\\" (cdr item)))
+           (done_dialog 1))))))
+
+(defun vsgn:pdf-enter () (set_tile "filter" "") (vsgn:pdf-show) (set_tile "files" ""))
+
+;; A new path in the box comes first, then the selected row
+(defun vsgn:pdf-file-ok (/ path)
+  (setq path (vsgn:pdf-trim (get_tile "path")))
+  (cond
+    ((= path (if folder folder "")) (vsgn:pdf-open))
+    ((vl-file-directory-p path) (setq folder path) (vsgn:pdf-enter))
+    ((and (wcmatch (strcase path) "*`.PDF") (/= (vl-filename-directory path) "") (findfile path))
+     (vsgn:pdf-page)
+     (setq pdf path)
      (done_dialog 1))
     (T (set_tile "hint" "Folder or PDF not found. Check the path."))))
 

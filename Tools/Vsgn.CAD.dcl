@@ -51,12 +51,15 @@ vsgn_pdf : dialog {
 
 vsgn_pdf_file : dialog {
   label = "PDF to CAD";
-  : text { value = "Paste a folder or a PDF path, then press Enter."; }
   : row {
-    : edit_box { key = "path"; label = "Folder or PDF:"; edit_width = 70; edit_limit = 255; allow_accept = true; }
+    : edit_box { key = "path"; label = "Folder or PDF:"; edit_width = 96; edit_limit = 255; allow_accept = true; }
     : button { key = "browse"; label = "Browse..."; fixed_width = true; }
   }
-  : edit_box { key = "page"; label = "Page:"; edit_width = 6; fixed_width = true; allow_accept = true; }
-  : text { key = "hint"; width = 60; }
+  : list_box { key = "files"; width = 122; height = 26; fixed_width_font = false; tabs = "98"; }
+  : row {
+    : edit_box { key = "filter"; label = "Name contains:"; edit_width = 30; }
+    : edit_box { key = "page"; label = "Page:"; edit_width = 6; fixed_width = true; }
+    : text { key = "hint"; width = 44; }
+  }
   ok_cancel;
 }

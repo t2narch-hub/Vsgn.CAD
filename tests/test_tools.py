@@ -24,7 +24,7 @@ def read_all(text):
         if t == "'":
             v, i = rd(i + 1); return [S('quote'), v], i
         assert t != ')', 'extra )'
-        if t[0] == '"': return re.sub(r'\\(.)', lambda m: '\n' if m[1] == 'n' else m[1], t[1:-1]), i + 1
+        if t[0] == '"': return re.sub(r'\\(.)', lambda m: {'n': '\n', 't': '\t'}.get(m[1], m[1]), t[1:-1]), i + 1
         for f in (int, float):
             try: return f(t), i + 1
             except ValueError: pass
@@ -106,6 +106,7 @@ class A: pass  # Current state of the mocked application
 LINES = {'a': {0: 'LINE', 8: '0', 410: 'Model'}, 'b': {0: 'LINE', 8: 'K', 410: 'Model'}, 'c': {0: 'LINE', 8: 'Z', 410: 'Model'}}
 def hatch(lay, tab='Model', solid=1, grad=0): return {0: 'HATCH', 8: lay, 410: tab, 70: solid, 450: grad}
 
+FOLDERS = {'C:\\Work': [], 'C:\\Plans': ['B-2.pdf', 'A-101.pdf', 'x.dwg'], 'C:\\Plans\\Old': ['A-100.pdf']}
 PDF, PRESENT, STUCK, GRIPS_ONLY = {}, [], ((), ()), False
 def reset(ins=6, q=(), pre=None, tile=1, ents=LINES, blocks=(), user=()):
     """q: answers to prompts. user: dialog actions in order, as (tile, value)."""
@@ -115,7 +116,7 @@ def reset(ins=6, q=(), pre=None, tile=1, ents=LINES, blocks=(), user=()):
     A.sv.update(DIMSTYLE='ISO-25', DIMTXT=2.5, DIMASZ=2.0, DIMSCALE=1.0, DIMLAYER='.', CLAYER='0', DIMDEC=2, DIMTXSTY='Romans', DIMANNO=0, DIMTSZ=0.0, DIMBLK='')
     A.dimstyles = {'ISO-25': {0: 'DIMSTYLE', 2: 'ISO-25', 40: 1.0, 41: 2.0, 140: 2.5, 142: 0.0, 73: 1, 176: 3, 271: 2, 340: ('STYLE', 'Romans')}}
     A.styles = {'Standard': {0: 'STYLE', 2: 'Standard', 40: 0.0, 5: 'AA'}, 'Romans': {0: 'STYLE', 2: 'Romans', 40: 0.0, 5: 'AB'}, 'Fixed': {0: 'STYLE', 2: 'Fixed', 40: 3.0, 5: 'AC'}}
-    A.sv.update(FILEDIA=1, OSMODE=35, PDFIMPORTFILTER=8, PDFIMPORTMODE=6, MEASUREMENT=0, DWGPREFIX='C:\\\\Work\\\\')
+    A.sv.update(FILEDIA=1, OSMODE=35, PDFIMPORTFILTER=8, PDFIMPORTMODE=6, MEASUREMENT=0, DWGPREFIX='C:\\Work\\')
     A.asked = []; A.grips_only = GRIPS_ONLY; A.sv['PICKADD'] = 0; A.stuck, A.hopeless = STUCK
     A.moved, A.files, A.opened, A.pdf = {}, set(PRESENT), [], PDF
     A.layers = [Lay('0', N, N, T), Lay('K', T, N, T), Lay('Z', N, T, N)]
@@ -195,6 +196,8 @@ def start_dialog():
     while A.press:
         k, v = A.press.pop(0)
         assert k not in A.off, k + ' is disabled'
+        env['$reason'] = 1
+        if k == 'double': k = 'files'; env['$reason'] = 4
         if v is not None: A.tiles[key(k)] = v
         if k in A.acts:
             for form in read_all(A.acts[k]): ev(form)
@@ -212,7 +215,7 @@ F.update({
     'not': lambda x: B(not true(x)), 'null': lambda x: B(not true(x)),
     'car': lambda l: l[0], 'cadr': lambda l: l[1], 'caddr': lambda l: l[2], 'cadddr': lambda l: l[3], 'cdr': cdr,
     'cons': lambda a, b: [a] + (b or []), 'list': lambda *a: list(a), 'length': lambda l: len(l or []),
-    'nth': lambda i, l: l[i], 'member': lambda a, l: B(a in (l or [])), 'mapcar': lambda f, l: [call(f, [x]) for x in l],
+    'nth': lambda i, l: l[i], 'member': lambda a, l: B(a in (l or [])), 'mapcar': lambda f, l: [call(f, [x]) for x in l or []],
     'assoc': lambda k, l: next((r for r in l or [] if r[0] == k), None),
     'strcat': lambda *a: ''.join(a), 'itoa': lambda x: str(int(x)), 'atoi': lambda s: int((re.match(r'\s*[+-]?\d+', s) or ['0'])[0]), 'strcase': str.upper, 'vl-string-trim': lambda c, t: t.strip(c), 'wcmatch': wcmatch,
     'rtos': lambda v, *a: '%.*f' % (a[1] if len(a) > 1 else 4, v),
@@ -228,7 +231,7 @@ F.update({
     'done_dialog': lambda n: setattr(A, 'res', n), 'set_tile': lambda k, v: A.tiles.__setitem__(key(k), v),
     'get_tile': lambda k: A.tiles[key(k)], 'mode_tile': lambda k, m: (A.off.add if m == 1 else A.off.discard)(key(k)),
     'action_tile': lambda k, a: A.acts.__setitem__(key(k), a),
-    'start_list': key, 'add_list': lambda s: None, 'end_list': lambda: None})
+    'start_list': lambda k: (key(k), A.tiles.__setitem__(k, ''), setattr(A, 'rows', [])), 'add_list': lambda s: A.rows.append(s), 'end_list': lambda: None})
 class Dim:
     def __init__(s, style='ISO-25', **sizes): s.style, s.sizes = style, sizes
 def size(name):
@@ -266,9 +269,10 @@ F.update({
 class Layers(list):
     def __init__(s): super().__init__(A.layers)
 F.update({
-    'getfiled': lambda *a: (A.asked.append(a[1]), A.inp.pop(0))[1], 'vl-file-directory-p': lambda p: B(p == 'C:\\Plans'), 'vl-string-right-trim': lambda c, t: t.rstrip(c), 'getint': ask, 'abs': abs, 'float': float, 'eq': lambda a, b: B(a is b or a == b), 'last': lambda l: l[-1],
+    'getfiled': lambda *a: (A.asked.append(a[1]), A.inp.pop(0))[1], 'vl-file-directory-p': lambda p: B(p in FOLDERS), 'vl-file-systime': lambda p: [2026, 11, 5, 20, 9, 0, 0, 0],
+    'vl-directory-files': lambda f, p, k: (['.', '..'] + [d.rsplit('\\', 1)[1] for d in FOLDERS if d.rsplit('\\', 1)[0] == f] if k == -1 else [n for n in FOLDERS[f] if n.endswith('.pdf')]) or None, 'vl-string-right-trim': lambda c, t: t.rstrip(c), 'getint': ask, 'abs': abs, 'float': float, 'eq': lambda a, b: B(a is b or a == b), 'last': lambda l: l[-1],
     '/': lambda a, *b: math.prod([a] + [1 / x for x in b]) if any(isinstance(x, float) for x in (a, *b)) else a // b[0],
-    '<=': lambda *a: B(all(x <= y for x, y in zip(a, a[1:]))), '>=': lambda a, b: B(a >= b), 'vl-sort': lambda l, f: sorted(l or [], key=functools.cmp_to_key(lambda a, b: -1 if true(call(f, [a, b])) else 1)),
+    '<=': lambda *a: B(all(x <= y for x, y in zip(a, a[1:]))), '>=': lambda a, b: B(a >= b), 'vl-sort': lambda l, f: sorted(l or []) if f == '<' else sorted(l or [], key=functools.cmp_to_key(lambda a, b: -1 if true(call(f, [a, b])) else 1)),
     'vla-getboundingbox': get_box, 'vla-scaleentity': scale_entity, 'vlax-3d-point': lambda p: p, 'vlax-safearray->list': lambda a: a, 'entlast': lambda: list(A.ents)[-1] if A.ents else None, 'findfile': lambda p: p if p in A.files else None,
     'vl-filename-directory': lambda p: p.rsplit('\\', 1)[0] if '\\' in p else '', 'vl-filename-base': lambda p: p.rsplit('\\', 1)[1].rsplit('.', 1)[0],
     'vl-string-search': lambda f, s: s.index(f) if f in s else None, 'min': min, 'max': max, '+': lambda a, b: a + b,
@@ -424,15 +428,18 @@ run('PDF2CAD', user=[('path', PATH), OK, CANCEL]); assert not A.opened and '_.-W
 PDF = {'i': {0: 'IMAGE', 10: [0.0, 0.0, 0.0]}}; assert 'scanned' in run('PDF2CAD', user=[('path', PATH), OK]) and untouched()
 PDF = {}; assert 'Nothing' in run('PDF2CAD', user=[('path', PATH), OK]) and untouched()
 run('PDF2CAD', user=[CANCEL]); assert not A.cmds
-# Wrong path stays open, Browse fills it in
-PDF = {**SHEET}; env['*vsgn-pdf-dir*'] = None
-run('PDF2CAD', q=[PATH], user=[('path', 'nothing'), OK, ('browse', None), OK]); assert A.opened and A.asked == [A.sv['DWGPREFIX']]
-# A pasted folder opens the file window there; the picked file is used at once and the folder remembered
-for typed in ('C:\\Plans', '"C:\\Plans\\"', 'C:\\Plans\\gone.pdf'):
-    env['*vsgn-pdf-dir*'] = None
-    run('PDF2CAD', q=[PATH], user=[('path', typed), OK if 'gone' not in typed else ('browse', None), OK])
-    assert A.asked == ['C:\\Plans\\'] and A.opened, A.asked
-run('PDF2CAD', q=[None], user=[OK, CANCEL]); assert A.asked == ['C:\\Plans\\'] and not A.cmds  # Enter alone: last folder
+# The list: wrong path, Browse, filter, folders, double-click
+PDF = {**SHEET}; PLANS = 'C:\\Plans'; env['*vsgn-pdf-dir*'] = None
+run('PDF2CAD', q=[PATH], user=[('path', 'nothing'), OK, ('browse', None), OK]); assert A.opened and A.asked == ['C:\\Work\\'], A.asked
+env['*vsgn-pdf-dir*'] = None
+run('PDF2CAD', user=[('path', '"C:\\Plans\\"'), OK, OK, ('files', '2'), OK, OK]); assert A.opened == ['C:\\Plans\\A-101.dwg']
+rows = []; keep = F['done_dialog']; F['done_dialog'] = lambda n: (rows.append(list(A.rows)), keep(n))[1]
+run('PDF2CAD', user=[('double', '2'), OK])  # The folder is remembered
+assert rows[0] == ['[ Up one folder ]', '[ Old ]', 'A-101.pdf\t2026-11-20', 'B-2.pdf\t2026-11-20'] and A.opened == ['C:\\Plans\\A-101.dwg'], rows
+run('PDF2CAD', user=[('filter', 'b-2'), ('files', '2'), OK, OK]); assert A.opened == ['C:\\Plans\\B-2.dwg']
+run('PDF2CAD', user=[('double', '1'), ('double', '1'), OK]); assert A.opened == ['C:\\Plans\\Old\\A-100.dwg']
+run('PDF2CAD', user=[('double', '0'), ('page', '3'), ('double', '2'), OK]); assert A.opened == ['C:\\Plans\\A-101_P3.dwg']
+F['done_dialog'] = keep
 # Two picked points give the exact scale; Esc while picking changes nothing
 run('PDF2CAD', q=[[0.0, 0.0, 0.0], [86.0, 0.0, 0.0], 8601.0], user=[('path', PATH), OK, ('pick', None), OK])
 assert abs(got() - 8601 / 86) < 1e-4 and 'by you' in A.tiles['real'] and A.sv['OSMODE'] == 35
