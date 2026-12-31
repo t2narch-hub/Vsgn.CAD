@@ -3,7 +3,7 @@
 <Tools version="dev" script="Vsgn.CAD.lsp">
   <Panel title="Import">
     <Button command="PDF2CAD" icon="pdf" text="PDF to|CAD" title="PDF to CAD"
-      summary="Turns a PDF page into a 1:1 drawing without solid fills."
+      summary="Turns one or more PDFs into 1:1 drawings without solid fills."
       details="Works with vector PDFs from CAD or Revit. Measures the scale from the dimensions on the sheet, or reads the written one, lets you correct it, then saves a DWG in millimeters next to the PDF and opens it. The current drawing is not changed." />
   </Panel>
   <Panel title="Units &amp; Scale">

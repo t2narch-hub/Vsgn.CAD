@@ -318,9 +318,9 @@
 (defun vsgn:close-dialog ()
   (if *vsgn-dcl* (progn (unload_dialog *vsgn-dcl*) (setq *vsgn-dcl* nil))))
 
-;; Asks for the scale. T when OK was pressed.
-(defun vsgn:pdf-ask (/ best real picked text answer)
-  (setq real (vsgn:dim-scale) best (vsgn:best-scale) text "" answer 2)
+;; Asks for the scale and sets factor. T when OK was pressed.
+(defun vsgn:pdf-ask (/ picked text answer)
+  (setq text "" answer 2)
   (foreach s scales (setq text (strcat text (if (= text "") "" ", ") "1:" (itoa (car s)))))
   (while (= answer 2)
     (if (vsgn:open-dialog "vsgn_pdf")
@@ -350,7 +350,7 @@
   (= answer 1))
 
 ;; Large list of the PDFs in a folder, with a box to paste a folder or a PDF path into.
-;; Sets pdf and page; T when a file was chosen.
+;; Sets pdfs and page; T when files were chosen.
 (defun vsgn:pdf-file (/ answer folder items filter pick)
   (setq folder (vsgn:pdf-folder (if *vsgn-pdf-dir* *vsgn-pdf-dir* (vsgn:pdf-trim (getvar "DWGPREFIX"))))
         filter "" page 1 answer 2)
@@ -361,7 +361,8 @@
         (set_tile "filter" filter)
         (vsgn:pdf-show)
         (action_tile "filter" "(vsgn:pdf-show)")
-        (action_tile "files" "(if (= $reason 4) (vsgn:pdf-open))") ; Double-click
+        (action_tile "files" "(if (= $reason 4) (vsgn:pdf-open) (vsgn:pdf-count))") ; 4 = double-click
+        (action_tile "all" "(vsgn:pdf-all)")
         (action_tile "browse" "(vsgn:pdf-page) (done_dialog 2)")
         (action_tile "accept" "(vsgn:pdf-file-ok)")
         (mode_tile "path" 2)
@@ -372,8 +373,8 @@
       (progn
         (setq pick (getfiled "Select a PDF drawing"
                      (if folder (strcat folder "\\") (getvar "DWGPREFIX")) "pdf" 0))
-        (if pick (setq pdf pick answer 1)))))
-  (if (= answer 1) (setq *vsgn-pdf-dir* (vl-filename-directory pdf)))
+        (if pick (setq pdfs (list pick) answer 1)))))
+  (if (= answer 1) (setq *vsgn-pdf-dir* (vl-filename-directory (car pdfs))))
   (= answer 1))
 
 ;; "Copy as path" in Windows puts quotes around the path
@@ -420,19 +421,34 @@
     ((= (car item) "dir") (strcat "[ " (cdr item) " ]"))
     (T (strcat (cdr item) "\t" (vsgn:pdf-date (strcat folder "\\" (cdr item)))))))
 
-;; Opens the selected row: goes into a folder, or takes the PDF
-(defun vsgn:pdf-open (/ row item)
-  (setq row (get_tile "files"))
-  (if (= row "")
-    (set_tile "hint" "Select a PDF in the list.")
-    (progn
-      (setq item (nth (atoi row) items))
-      (cond
-        ((= (car item) "up") (setq folder (vl-filename-directory folder)) (vsgn:pdf-enter))
-        ((= (car item) "dir") (setq folder (strcat folder "\\" (cdr item))) (vsgn:pdf-enter))
-        (T (vsgn:pdf-page)
-           (setq pdf (strcat folder "\\" (cdr item)))
-           (done_dialog 1))))))
+;; Selected rows as a list of numbers
+(defun vsgn:pdf-rows () (read (strcat "(" (get_tile "files") ")")))
+
+(defun vsgn:pdf-count (/ n)
+  (setq n 0)
+  (foreach r (vsgn:pdf-rows) (if (= (car (nth r items)) "pdf") (setq n (1+ n))))
+  (set_tile "hint" (strcat (itoa n) " selected")))
+
+(defun vsgn:pdf-all (/ i rows)
+  (setq i 0 rows "")
+  (foreach item items
+    (if (= (car item) "pdf") (setq rows (strcat rows (if (= rows "") "" " ") (itoa i))))
+    (setq i (1+ i)))
+  (set_tile "files" rows)
+  (vsgn:pdf-count))
+
+;; Opens the selected rows: goes into a single folder, or takes the PDFs
+(defun vsgn:pdf-open (/ rows item)
+  (setq rows (vsgn:pdf-rows) pdfs nil)
+  (foreach r rows
+    (setq item (nth r items))
+    (if (= (car item) "pdf") (setq pdfs (cons (strcat folder "\\" (cdr item)) pdfs))))
+  (setq pdfs (reverse pdfs))
+  (cond
+    ((null rows) (set_tile "hint" "Select one or more PDFs in the list."))
+    (pdfs (vsgn:pdf-page) (done_dialog 1))
+    ((= (car item) "up") (setq folder (vl-filename-directory folder)) (vsgn:pdf-enter))
+    (T (setq folder (strcat folder "\\" (cdr item))) (vsgn:pdf-enter))))
 
 (defun vsgn:pdf-enter () (set_tile "filter" "") (vsgn:pdf-show) (set_tile "files" ""))
 
@@ -444,7 +460,7 @@
     ((vl-file-directory-p path) (setq folder path) (vsgn:pdf-enter))
     ((and (wcmatch (strcase path) "*`.PDF") (/= (vl-filename-directory path) "") (findfile path))
      (vsgn:pdf-page)
-     (setq pdf path)
+     (setq pdfs (list path))
      (done_dialog 1))
     (T (set_tile "hint" "Folder or PDF not found. Check the path."))))
 
@@ -453,47 +469,109 @@
   (while (and (> (getvar "CMDACTIVE") 0) (< i 20)) (command "") (setq i (1+ i)))
   (if (> (getvar "CMDACTIVE") 0) (command)))
 
-;; The page is imported here, scaled, written to its own DWG, and undone here again
-(defun c:PDF2CAD (/ *error* pdf page dwg before ss scales lines nums hors vers x1 x2 y1 y2 unit factor done docs)
-  (setq *error* vsgn:failed)
+;; Turns one page into its own DWG. The page is imported here, scaled, written, and undone again.
+;; auto = T works without questions and leaves a sheet with an unsure scale for later.
+;; Returns (status dwg note); status is ok, unsure, cancel, scan, empty or unsaved.
+(defun vsgn:pdf-convert (pdf page auto / dwg before ss scales lines nums hors vers x1 x2 y1 y2 unit
+                         factor real best status note)
+  (setq dwg (vsgn:pdf-dwg pdf page) before (entlast) note "")
+  (command "_.UNDO" "_Mark")
+  (setq *vsgn-marked* T)
+  (vsgn:start-vars)
+  (princ (strcat "\nImporting " (vl-filename-base pdf) ", please wait..."))
+  (command "_.UCS" "_World")
+  (command "_.-PDFIMPORT" "_File" pdf (itoa page) "0,0" "1" "0")
+  (vsgn:finish-command)
+  (vsgn:pdf-scan before)
+  (cond
+    ((= 0 (sslength ss)) (setq status "empty"))
+    ((or (= 0 lines) (null x1)) (setq status "scan"))
+    (T
+     ;; A sheet is never under 100 mm wide: smaller numbers are inches
+     (setq unit (if (< (max (- x2 x1) (- y2 y1)) 100.0) 25.4 1.0)
+           real (vsgn:dim-scale)
+           best (vsgn:best-scale))
+     (cond
+       ((and auto (or (null real) (< (car real) 5))) (setq status "unsure"))
+       ((if auto (setq factor (cdr real)) (vsgn:pdf-ask))
+        (vsgn:scale ss '(0.0 0.0 0.0) (* unit factor))
+        (setvar "INSUNITS" 4)
+        (setvar "MEASUREMENT" 1)
+        (setvar "LUNITS" 2)
+        (command "_.-WBLOCK" dwg "" "0,0" ss "")
+        (vsgn:finish-command)
+        (setq status (if (findfile dwg) "ok" "unsaved")
+              note (strcat "1:" (vsgn:num factor)
+                     (if auto (strcat ", measured from " (itoa (car real)) " dimensions") "")
+                     (if (and best (> (abs (- factor best)) (* best 0.001)))
+                       (strcat " (sheet says 1:" (itoa best) ")") ""))))
+       (T (setq status "cancel")))))
+  (vsgn:pdf-end)
+  (list status dwg note))
+
+(defun vsgn:pdf-message (status dwg)
+  (cond
+    ((= status "empty") "Nothing was imported. Check the page number, and that the PDF is not protected.")
+    ((= status "scan") "This page is a scanned image. It has no lines to turn into a CAD drawing.")
+    ((= status "unsaved") (strcat "The drawing could not be saved: " dwg))
+    ((= status "cancel") "Skipped.")))
+
+(defun vsgn:pdf-launch (dwg / docs)
+  (setvar "CMDECHO" *vsgn-echo*) ; Before the other drawing takes over
+  (setq docs (vla-get-Documents (vlax-get-acad-object)))
+  (vla-Activate (vla-Open docs dwg))
+  (vl-catch-all-apply 'vla-ZoomExtents (list (vlax-get-acad-object))))
+
+;; Several files: the sure ones run first without questions, then the others are asked one by one
+(defun vsgn:pdf-batch (/ results later r)
+  (foreach pdf pdfs
+    (setq r (vsgn:pdf-convert pdf page T))
+    (if (= (car r) "unsure")
+      (setq later (cons pdf later))
+      (setq results (cons (cons pdf r) results))))
+  (foreach pdf (reverse later)
+    (setq results (cons (cons pdf (vsgn:pdf-convert pdf page nil)) results)))
+  (vsgn:pdf-results (reverse results)))
+
+(defun vsgn:pdf-result-row (r)
+  (strcat (if (= (cadr r) "ok") "Saved" "NOT SAVED") "\t" (vl-filename-base (car r)) "\t"
+          (if (= (cadr r) "ok") (cadddr r) (vsgn:pdf-message (cadr r) (caddr r)))))
+
+(defun vsgn:pdf-results (results / n row)
+  (setq n 0)
+  (foreach r results (if (= (cadr r) "ok") (setq n (1+ n))))
+  (if (vsgn:open-dialog "vsgn_pdf_done")
+    (progn
+      (set_tile "total" (strcat (itoa n) " of " (itoa (length results))
+                                " saved 1:1 in millimeters, next to the PDFs."))
+      (vsgn:fill-list "results" (mapcar 'vsgn:pdf-result-row results))
+      (action_tile "open" "(setq row (get_tile \"results\")) (if (/= row \"\") (done_dialog 2))")
+      (action_tile "results" "(if (= $reason 4) (progn (setq row $value) (done_dialog 2)))")
+      (if (= 2 (start_dialog)) (setq row (nth (atoi row) results)) (setq row nil))
+      (vsgn:close-dialog)
+      (if (and row (= (cadr row) "ok")) (vsgn:pdf-launch (caddr row))))))
+
+;; Esc in the middle: also takes the half-done import out of the open drawing
+(defun vsgn:pdf-failed (msg)
+  (if *vsgn-marked* (progn (setq *vsgn-marked* nil) (command-s "_.UNDO" "_Back")))
+  (vsgn:failed msg))
+
+(defun c:PDF2CAD (/ *error* pdfs page r)
+  (setq *error* vsgn:pdf-failed *vsgn-echo* (getvar "CMDECHO"))
   (cond
     ((= 0 (getvar "TILEMODE")) (alert "Switch to the Model tab first."))
     ((vsgn:pdf-file)
-     (setq dwg (vsgn:pdf-dwg pdf page) before (entlast))
-     (setq *vsgn-echo* (getvar "CMDECHO"))
      (setvar "CMDECHO" 0)
-     (command "_.UNDO" "_Mark")
-     (vsgn:start-vars)
-     (princ "\nImporting the PDF, please wait...")
-     (command "_.UCS" "_World")
-     (command "_.-PDFIMPORT" "_File" pdf (itoa page) "0,0" "1" "0")
-     (vsgn:finish-command)
-     (vsgn:pdf-scan before)
-     (cond
-       ((= 0 (sslength ss))
-        (alert "Nothing was imported. Check the page number, and that the PDF is not protected."))
-       ((or (= 0 lines) (null x1))
-        (alert "This page is a scanned image. It has no lines to turn into a CAD drawing."))
-       (T
-        ;; A sheet is never under 100 mm wide: smaller numbers are inches
-        (setq unit (if (< (max (- x2 x1) (- y2 y1)) 100.0) 25.4 1.0))
-        (if (vsgn:pdf-ask)
-          (progn
-            (vsgn:scale ss '(0.0 0.0 0.0) (* unit factor))
-            (setvar "INSUNITS" 4)
-            (setvar "MEASUREMENT" 1)
-            (setvar "LUNITS" 2)
-            (command "_.-WBLOCK" dwg "" "0,0" ss "")
-            (vsgn:finish-command)
-            (setq done (findfile dwg))
-            (if (null done) (alert (strcat "The drawing could not be saved:\n" dwg)))))))
-     (vsgn:pdf-end)
-     (if done
+     (if (cdr pdfs)
+       (vsgn:pdf-batch)
        (progn
-         (princ (strcat "\nSaved 1:1 in millimeters: " dwg "\nMeasure one known dimension to be sure."))
-         (setq docs (vla-get-Documents (vlax-get-acad-object)))
-         (vla-Activate (vla-Open docs dwg))
-         (vl-catch-all-apply 'vla-ZoomExtents (list (vlax-get-acad-object)))))))
+         (setq r (vsgn:pdf-convert (car pdfs) page nil))
+         (cond
+           ((= (car r) "ok")
+            (princ (strcat "\nSaved 1:1 in millimeters: " (cadr r)))
+            (vsgn:pdf-launch (cadr r)))
+           ((/= (car r) "cancel") (alert (vsgn:pdf-message (car r) (cadr r)))))))
+     (setvar "CMDECHO" *vsgn-echo*)))
   (princ))
 
 (defun vsgn:start-vars ()
@@ -508,7 +586,7 @@
   (vsgn:finish-command)
   (foreach v *vsgn-vars* (setvar (car v) (cdr v)))
   (setq *vsgn-vars* nil)
-  (setvar "CMDECHO" *vsgn-echo*))
+  (setq *vsgn-marked* nil))
 
 ;; ---------- Drawing Units ----------
 

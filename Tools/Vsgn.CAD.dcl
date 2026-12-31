@@ -55,11 +55,22 @@ vsgn_pdf_file : dialog {
     : edit_box { key = "path"; label = "Folder or PDF:"; edit_width = 96; edit_limit = 255; allow_accept = true; }
     : button { key = "browse"; label = "Browse..."; fixed_width = true; }
   }
-  : list_box { key = "files"; width = 122; height = 26; fixed_width_font = false; tabs = "98"; }
+  : list_box { key = "files"; width = 122; height = 26; tabs = "98"; multiple_select = true; }
   : row {
     : edit_box { key = "filter"; label = "Name contains:"; edit_width = 30; }
     : edit_box { key = "page"; label = "Page:"; edit_width = 6; fixed_width = true; }
-    : text { key = "hint"; width = 44; }
+    : button { key = "all"; label = "Select all"; fixed_width = true; }
+    : text { key = "hint"; width = 34; }
   }
   ok_cancel;
+}
+
+vsgn_pdf_done : dialog {
+  label = "PDF to CAD";
+  : text { key = "total"; width = 70; }
+  : list_box { key = "results"; width = 122; height = 18; tabs = "12 60"; }
+  : row {
+    : button { key = "open"; label = "Open drawing"; fixed_width = true; }
+    ok_only;
+  }
 }

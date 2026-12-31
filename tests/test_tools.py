@@ -107,6 +107,7 @@ LINES = {'a': {0: 'LINE', 8: '0', 410: 'Model'}, 'b': {0: 'LINE', 8: 'K', 410: '
 def hatch(lay, tab='Model', solid=1, grad=0): return {0: 'HATCH', 8: lay, 410: tab, 70: solid, 450: grad}
 
 FOLDERS = {'C:\\Work': [], 'C:\\Plans': ['B-2.pdf', 'A-101.pdf', 'x.dwg'], 'C:\\Plans\\Old': ['A-100.pdf']}
+SHEETS = {}
 PDF, PRESENT, STUCK, GRIPS_ONLY = {}, [], ((), ()), False
 def reset(ins=6, q=(), pre=None, tile=1, ents=LINES, blocks=(), user=()):
     """q: answers to prompts. user: dialog actions in order, as (tile, value)."""
@@ -158,8 +159,9 @@ def command(*a):
             assert A.sv['DIMTXSTY'] in A.styles
     elif a and a[0] == '_.-PDFIMPORT':
         assert A.sv['FILEDIA'] == 0 and A.sv['PDFIMPORTFILTER'] == 4 and A.sv['OSMODE'] == 0
-        A.cmds.append(a); A.ents = {**A.ents, **A.pdf}
+        A.cmds.append(a); A.kept = A.ents; A.ents = {**A.ents, **(SHEETS.get(a[2], A.pdf))}
     elif a and a[0] == '_.-WBLOCK': A.cmds.append(a); A.files.add(a[1]); A.saved_units = A.sv['INSUNITS']
+    elif a and a[:2] == ('_.UNDO', '_Back'): A.cmds.append(a); A.ents = getattr(A, 'kept', A.ents)
     elif a and a[0] in ('_.UNDO', '_.UCS', '_.ISOLATEOBJECTS', '_.ZOOM'): A.cmds.append(a)
     else: raise AssertionError(a)
 def ask(*a): A.out.append(a[-1]); return A.inp.pop(0)
@@ -196,12 +198,13 @@ def start_dialog():
     while A.press:
         k, v = A.press.pop(0)
         assert k not in A.off, k + ' is disabled'
-        env['$reason'] = 1
+        env['$reason'] = 1; env['$value'] = v
         if k == 'double': k = 'files'; env['$reason'] = 4
         if v is not None: A.tiles[key(k)] = v
         if k in A.acts:
             for form in read_all(A.acts[k]): ev(form)
         elif k == 'cancel': return 0
+        elif k == 'accept': return 1
         if A.res is not None: return A.res
     raise AssertionError('dialog still open')
 def load_dialog(p): assert p == 'X:/Tools/Vsgn.CAD.dcl'; return 7
@@ -217,7 +220,7 @@ F.update({
     'cons': lambda a, b: [a] + (b or []), 'list': lambda *a: list(a), 'length': lambda l: len(l or []),
     'nth': lambda i, l: l[i], 'member': lambda a, l: B(a in (l or [])), 'mapcar': lambda f, l: [call(f, [x]) for x in l or []],
     'assoc': lambda k, l: next((r for r in l or [] if r[0] == k), None),
-    'strcat': lambda *a: ''.join(a), 'itoa': lambda x: str(int(x)), 'atoi': lambda s: int((re.match(r'\s*[+-]?\d+', s) or ['0'])[0]), 'strcase': str.upper, 'vl-string-trim': lambda c, t: t.strip(c), 'wcmatch': wcmatch,
+    'strcat': lambda *a: ''.join(a), 'itoa': lambda x: str(int(x)), 'atoi': lambda s: int((re.match(r'\s*[+-]?\d+', s) or ['0'])[0]), 'strcase': str.upper, 'read': lambda t: read_all(t)[0], 'command-s': command, 'vl-string-trim': lambda c, t: t.strip(c), 'wcmatch': wcmatch,
     'rtos': lambda v, *a: '%.*f' % (a[1] if len(a) > 1 else 4, v),
     'princ': lambda *a: A.out.append(a[0]) if a else None, 'alert': lambda s: A.out.append('ALERT ' + s),
     'getvar': lambda k: A.sv[k], 'setvar': lambda k, v: A.sv.__setitem__(k, v),
@@ -440,6 +443,16 @@ run('PDF2CAD', user=[('filter', 'b-2'), ('files', '2'), OK, OK]); assert A.opene
 run('PDF2CAD', user=[('double', '1'), ('double', '1'), OK]); assert A.opened == ['C:\\Plans\\Old\\A-100.dwg']
 run('PDF2CAD', user=[('double', '0'), ('page', '3'), ('double', '2'), OK]); assert A.opened == ['C:\\Plans\\A-101_P3.dwg']
 F['done_dialog'] = keep
+# Several files: sure ones first, then the unsure one is asked; a scan is reported
+SHEETS = {'C:\\Plans\\A-101.pdf': {**SHEET, 's': text('SCALE 1:50')}, 'C:\\Plans\\B-2.pdf': sheet(200, 100)}
+run('PDF2CAD', user=[('all', None), OK, ('scale', '50'), OK, OK])
+imports = [c[2] for c in A.cmds if c[0] == '_.-PDFIMPORT']; saved = [c[1] for c in A.cmds if c[0] == '_.-WBLOCK']
+assert [i[9:] for i in imports] == ['A-101.pdf', 'B-2.pdf', 'A-101.pdf'] and [i[9:] for i in saved] == ['B-2.dwg', 'A-101.dwg'] and not A.opened
+assert A.rows == ['Saved\tB-2\t1:200, measured from 8 dimensions (sheet says 1:100)', 'Saved\tA-101\t1:50'] and list(A.ents) == list(LINES), A.rows
+assert A.tiles['total'].startswith('2 of 2') and A.sv['OSMODE'] == 35
+SHEETS['C:\\Plans\\A-101.pdf'] = {'i': {0: 'IMAGE', 10: [0.0, 0.0, 0.0]}}
+run('PDF2CAD', user=[('files', '1 2 3'), OK, ('results', '1'), ('open', None)]); assert A.opened == ['C:\\Plans\\B-2.dwg']
+assert A.rows[0].startswith('NOT SAVED\tA-101\tThis page is a scanned'); SHEETS = {}
 # Two picked points give the exact scale; Esc while picking changes nothing
 run('PDF2CAD', q=[[0.0, 0.0, 0.0], [86.0, 0.0, 0.0], 8601.0], user=[('path', PATH), OK, ('pick', None), OK])
 assert abs(got() - 8601 / 86) < 1e-4 and 'by you' in A.tiles['real'] and A.sv['OSMODE'] == 35
