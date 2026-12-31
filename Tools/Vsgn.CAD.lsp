@@ -14,6 +14,18 @@
 (defun vsgn:plural (n word)
   (strcat (itoa n) " " word (if (= n 1) "" "s")))
 
+;; Objects selected before the command, of the given types ("*" for all), or nil.
+;; Call this first of all: undo marks and other calls can clear the selection.
+(defun vsgn:preselected (types / ss out i e)
+  (setq ss (cond ((ssget "_I")) ((cadr (ssgetfirst)))))
+  (if ss
+    (progn
+      (setq out (ssadd) i 0)
+      (repeat (sslength ss)
+        (setq e (ssname ss i) i (1+ i))
+        (if (wcmatch (cdr (assoc 0 (entget e))) types) (ssadd e out)))
+      (if (> (sslength out) 0) out))))
+
 (defun vsgn:start ()
   (vla-StartUndoMark (vsgn:doc))
   (setq *vsgn-echo* (getvar "CMDECHO"))
@@ -445,8 +457,8 @@
 
 (defun c:SCALE2P (/ *error* all ss p1 p2 old new failed)
   (setq *error* vsgn:failed)
+  (setq all (vsgn:preselected "*"))
   (vsgn:start)
-  (setq all (ssget "_I"))
   (if (null all)
     (progn
       ;; With PICKADD 0 every click would replace the objects picked before
@@ -717,8 +729,8 @@
 
 (defun c:QUICKDIM (/ *error* all ss obj base txt scl dec mark named name i)
   (setq *error* vsgn:failed)
+  (setq all (vsgn:preselected "*DIMENSION"))
   (vsgn:start)
-  (setq all (ssget "_I" '((0 . "*DIMENSION"))))
   (sssetfirst nil nil)
   (if (null all)
     (progn

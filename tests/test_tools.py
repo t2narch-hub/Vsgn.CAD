@@ -106,7 +106,7 @@ class A: pass  # Current state of the mocked application
 LINES = {'a': {0: 'LINE', 8: '0', 410: 'Model'}, 'b': {0: 'LINE', 8: 'K', 410: 'Model'}, 'c': {0: 'LINE', 8: 'Z', 410: 'Model'}}
 def hatch(lay, tab='Model', solid=1, grad=0): return {0: 'HATCH', 8: lay, 410: tab, 70: solid, 450: grad}
 
-PDF, PRESENT, STUCK = {}, [], ((), ())
+PDF, PRESENT, STUCK, GRIPS_ONLY = {}, [], ((), ()), False
 def reset(ins=6, q=(), pre=None, tile=1, ents=LINES, blocks=(), user=()):
     """q: answers to prompts. user: dialog actions in order, as (tile, value)."""
     A.sv = {'INSUNITS': ins, 'CMDECHO': 1, 'CMDACTIVE': 0, 'TILEMODE': tile, 'LUNITS': 4}
@@ -116,7 +116,7 @@ def reset(ins=6, q=(), pre=None, tile=1, ents=LINES, blocks=(), user=()):
     A.dimstyles = {'ISO-25': {0: 'DIMSTYLE', 2: 'ISO-25', 40: 1.0, 41: 2.0, 140: 2.5, 142: 0.0, 73: 1, 176: 3, 271: 2, 340: ('STYLE', 'Romans')}}
     A.styles = {'Standard': {0: 'STYLE', 2: 'Standard', 40: 0.0, 5: 'AA'}, 'Romans': {0: 'STYLE', 2: 'Romans', 40: 0.0, 5: 'AB'}, 'Fixed': {0: 'STYLE', 2: 'Fixed', 40: 3.0, 5: 'AC'}}
     A.sv.update(FILEDIA=1, OSMODE=35, PDFIMPORTFILTER=8, PDFIMPORTMODE=6, MEASUREMENT=0, DWGPREFIX='C:\\\\Work\\\\')
-    A.sv['PICKADD'] = 0; A.stuck, A.hopeless = STUCK
+    A.grips_only = GRIPS_ONLY; A.sv['PICKADD'] = 0; A.stuck, A.hopeless = STUCK
     A.moved, A.files, A.opened, A.pdf = {}, set(PRESENT), [], PDF
     A.layers = [Lay('0', N, N, T), Lay('K', T, N, T), Lay('Z', N, T, N)]
 
@@ -127,7 +127,7 @@ def record(t, n):
 data = lambda e: {'DIMSTYLE': A.dimstyles, 'STYLE': A.styles, 'BLOCK': {e[1]: {2: e[1]}}}[e[0]][e[1]] if isinstance(e, tuple) else A.ents.get(e) or next(b[2][e] for b in A.blocks if e in b[2])
 
 def ssget(*a):
-    if a and a[0] == '_I': return list(A.pre) if A.pre else None
+    if a and a[0] == '_I': return list(A.pre) if A.pre and not A.grips_only else None
     if a and isinstance(a[0], list): A.filter = a[0]
     if a and a[0] == '_X':
         return [e for e, d in A.ents.items() if all(d[f[0]] == f[2] for f in a[1])] or None
@@ -204,7 +204,7 @@ def load_dialog(p): assert p == 'X:/Tools/Vsgn.CAD.dcl'; return 7
 
 F.update({
     'vl-load-com': lambda: None, 'vlax-get-acad-object': lambda: 1, 'vla-get-activedocument': lambda x: 1,
-    'vla-get-layers': lambda d: A.layers, 'vla-startundomark': lambda d: None, 'vla-endundomark': lambda d: None,
+    'vla-get-layers': lambda d: A.layers, 'vla-startundomark': lambda d: setattr(A, 'pre', None), 'ssgetfirst': lambda: [None, list(A.pre) if A.pre else None], 'vla-endundomark': lambda d: None,
     'vla-regen': lambda d, n: None, 'vla-delete': delete, 'vlax-ename->vla-object': lambda e: e,
     'vl-catch-all-apply': catch, 'vl-catch-all-error-p': lambda x: B(isinstance(x, Exception)),
     '=': lambda a, b: B(a == b), '/=': lambda a, b: B(a != b), '<': lambda a, b: B(a < b), '>': lambda a, b: B(a > b),
@@ -312,6 +312,11 @@ for STUCK in ((), ()), (('m1', 'm3'), ()), (tuple(MANY), ()):
     assert [A.ents[k]['box'] for k in MANY] == [([50.0 * i, 0.0, 0.0], [50.0 * i + 25.0, 12.5, 0.0]) for i in range(5)] and A.sv['PICKADD'] == 0
 STUCK = (('m1',), ('m1',)); assert 'ALERT 1 object could not' in run('SCALE2P', ents=MANY, q=[list(MANY), [0.0, 0.0, 0.0], [10.0, 0.0, 0.0], 25.0])
 STUCK = ((), ())
+# Selected before the command: no second selection, even when only the grips are left
+for GRIPS_ONLY in (False, True):
+    out = run('SCALE2P', ents=MANY, pre=list(MANY), q=[[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], 25.0])
+    assert 'Select objects' not in out and '5 objects scaled' in out
+GRIPS_ONLY = False
 
 # ---------- Remove Solids ----------
 E = {'h1': hatch('0'), 'h2': hatch('K'), 'h3': hatch('0', 'Sheet 1'), 'g': hatch('0', grad=1), 'p': hatch('0', solid=0), **LINES}
