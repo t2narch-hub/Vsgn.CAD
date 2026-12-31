@@ -34,3 +34,14 @@ vsgn_dim : dialog {
   : text { key = "hint"; width = 60; }
   ok_cancel;
 }
+
+vsgn_pdf : dialog {
+  label = "PDF to CAD";
+  : text { key = "found"; width = 56; }
+  : edit_box { key = "scale"; label = "Drawing scale 1 :"; edit_width = 10; allow_accept = true; }
+  : text { key = "size"; width = 56; }
+  : text { value = "If this is smaller than the sheet the scale was made for, correct the scale."; }
+  : text { key = "file"; width = 56; }
+  : text { key = "hint"; width = 56; }
+  ok_cancel;
+}

@@ -1,4 +1,5 @@
 ;;; Vsgn.CAD tools for AutoCAD
+;;; PDF2CAD      turns a vector PDF page into a 1:1 drawing without solid fills
 ;;; QUICKUNITS   changes the drawing unit, with optional rescaling
 ;;; SCALE2P      scales objects by two picked points and an exact distance
 ;;; REMOVESOLIDS finds and deletes solid hatches
@@ -18,7 +19,14 @@
   (setq *vsgn-echo* (getvar "CMDECHO"))
   (setvar "CMDECHO" 0))
 
+;; Sets a system variable until vsgn:end
+(defun vsgn:set-var (name value)
+  (setq *vsgn-vars* (cons (cons name (getvar name)) *vsgn-vars*))
+  (setvar name value))
+
 (defun vsgn:end ()
+  (foreach v *vsgn-vars* (setvar (car v) (cdr v)))
+  (setq *vsgn-vars* nil)
   (if *vsgn-saved* (vsgn:restore-layers))
   (if *vsgn-dcl* (progn (unload_dialog *vsgn-dcl*) (setq *vsgn-dcl* nil)))
   (setvar "CMDECHO" *vsgn-echo*)
@@ -67,6 +75,153 @@
   (sssetfirst nil nil)
   (command "_.SCALE" ss "" "_non" base factor)
   (while (> (getvar "CMDACTIVE") 0) (command "")))
+
+;; ---------- PDF to CAD ----------
+
+;; Only usual drawing scales, so that a ramp of 1:12 is not taken for one
+(setq *vsgn-scales*
+  '(1 2 5 10 15 20 25 30 40 50 75 100 125 150 200 250 300 400 500 750 1000 1250 1500 2000 2500 5000))
+
+(defun vsgn:digit-p (c) (wcmatch c "#"))
+
+;; The 100 of the first usual "1:100" or "1 : 100" in a text, or nil
+(defun vsgn:text-scale (s / i n r)
+  (while (vl-string-search " " s) (setq s (vl-string-subst "" " " s)))
+  (setq i 1)
+  (while (and (null r) (< i (strlen s)))
+    (if (and (= (substr s i 2) "1:")
+             (or (= i 1) (not (vsgn:digit-p (substr s (1- i) 1))))
+             (member (setq n (atoi (substr s (+ i 2)))) *vsgn-scales*))
+      (setq r n))
+    (setq i (1+ i)))
+  r)
+
+;; Goes through everything after before: fills ss, scales ((100 . points) ...), lines, and the size
+(defun vsgn:pdf-scan (before / e data kind n old p)
+  (setq ss (ssadd) lines 0 e (if before (entnext before) (entnext)))
+  (while e
+    (setq data (entget e) kind (cdr (assoc 0 data)))
+    (ssadd e ss)
+    (if (/= kind "IMAGE") (setq lines (1+ lines)))
+    (if (and (member kind '("TEXT" "MTEXT"))
+             (setq n (vsgn:text-scale (cdr (assoc 1 data)))))
+      (progn
+        (setq old (assoc n scales))
+        ;; A text with the word SCALE counts most
+        (setq p (+ (if old (cdr old) 0)
+                   (if (wcmatch (strcase (cdr (assoc 1 data))) "*SCALE*") 100 1)))
+        (setq scales (if old (subst (cons n p) old scales) (cons (cons n p) scales)))))
+    (if (and (/= kind "IMAGE") (setq p (cdr (assoc 10 data))))
+      (setq x1 (if x1 (min x1 (car p)) (car p))
+            x2 (if x2 (max x2 (car p)) (car p))
+            y1 (if y1 (min y1 (cadr p)) (cadr p))
+            y2 (if y2 (max y2 (cadr p)) (cadr p))))
+    (setq e (entnext e))))
+
+(defun vsgn:best-scale (/ best)
+  (foreach s scales (if (or (null best) (> (cdr s) (cdr best))) (setq best s)))
+  (if best (car best)))
+
+;; C:/Plans/A-101.pdf -> C:/Plans/A-101.dwg, or A-101_2.dwg when that exists
+(defun vsgn:pdf-dwg (pdf page / base n path)
+  (setq base (strcat (vl-filename-directory pdf) "\\" (vl-filename-base pdf)
+                     (if (= page 1) "" (strcat "_P" (itoa page))))
+        path (strcat base ".dwg")
+        n 1)
+  (while (findfile path)
+    (setq n (1+ n) path (strcat base "_" (itoa n) ".dwg")))
+  path)
+
+(defun vsgn:pdf-ok (/ n)
+  (setq n (vsgn:tile-size "scale"))
+  (if n
+    (progn (setq factor n) (done_dialog 1))
+    (set_tile "hint" "Enter a scale greater than 0, for example 100.")))
+
+;; Asks for the scale. T when OK was pressed.
+(defun vsgn:pdf-ask (/ best text)
+  (setq best (vsgn:best-scale) text "")
+  (if (vsgn:open-dialog "vsgn_pdf")
+    (progn
+      (foreach s scales (setq text (strcat text (if (= text "") "" ", ") "1:" (itoa (car s)))))
+      (set_tile "found"
+        (if best (strcat "Scale found on the sheet: " text)
+          "No scale found on the sheet. Enter it below."))
+      (set_tile "scale" (itoa (if best best 100)))
+      (set_tile "size"
+        (strcat "Printed size of the content: " (rtos (* unit (- x2 x1)) 2 0) " x "
+                (rtos (* unit (- y2 y1)) 2 0) " mm"))
+      (set_tile "file" (strcat "Saves as: " (vl-filename-base dwg) ".dwg"))
+      (action_tile "accept" "(vsgn:pdf-ok)")
+      (mode_tile "scale" 2)
+      (= 1 (start_dialog)))))
+
+(defun vsgn:finish-command (/ i)
+  (setq i 0)
+  (while (and (> (getvar "CMDACTIVE") 0) (< i 20)) (command "") (setq i (1+ i)))
+  (if (> (getvar "CMDACTIVE") 0) (command)))
+
+;; The page is imported here, scaled, written to its own DWG, and undone here again
+(defun c:PDF2CAD (/ *error* pdf page dwg before ss scales lines x1 x2 y1 y2 unit factor done docs)
+  (setq *error* vsgn:failed)
+  (cond
+    ((= 0 (getvar "TILEMODE")) (alert "Switch to the Model tab first."))
+    ((setq pdf (getfiled "Select a PDF drawing"
+                 (if *vsgn-pdf-dir* *vsgn-pdf-dir* (getvar "DWGPREFIX")) "pdf" 0))
+     (setq *vsgn-pdf-dir* (strcat (vl-filename-directory pdf) "\\"))
+     (initget 6)
+     (setq page (getint "\nPage number <1>: "))
+     (if (null page) (setq page 1))
+     (setq dwg (vsgn:pdf-dwg pdf page) before (entlast))
+     (setq *vsgn-echo* (getvar "CMDECHO"))
+     (setvar "CMDECHO" 0)
+     (command "_.UNDO" "_Mark")
+     (vsgn:start-vars)
+     (princ "\nImporting the PDF, please wait...")
+     (command "_.UCS" "_World")
+     (command "_.-PDFIMPORT" "_File" pdf (itoa page) "0,0" "1" "0")
+     (vsgn:finish-command)
+     (vsgn:pdf-scan before)
+     (cond
+       ((= 0 (sslength ss))
+        (alert "Nothing was imported. Check the page number, and that the PDF is not protected."))
+       ((or (= 0 lines) (null x1))
+        (alert "This page is a scanned image. It has no lines to turn into a CAD drawing."))
+       (T
+        ;; A sheet is never under 100 mm wide: smaller numbers are inches
+        (setq unit (if (< (max (- x2 x1) (- y2 y1)) 100.0) 25.4 1.0))
+        (if (vsgn:pdf-ask)
+          (progn
+            (vsgn:scale ss '(0.0 0.0 0.0) (* unit factor))
+            (setvar "INSUNITS" 4)
+            (setvar "MEASUREMENT" 1)
+            (setvar "LUNITS" 2)
+            (command "_.-WBLOCK" dwg "" "0,0" ss "")
+            (vsgn:finish-command)
+            (setq done (findfile dwg))
+            (if (null done) (alert (strcat "The drawing could not be saved:\n" dwg)))))))
+     (vsgn:pdf-end)
+     (if done
+       (progn
+         (princ (strcat "\nSaved 1:1 in millimeters: " dwg "\nCheck one known dimension."))
+         (setq docs (vla-get-Documents (vlax-get-acad-object)))
+         (vla-Activate (vla-Open docs dwg))
+         (vl-catch-all-apply 'vla-ZoomExtents (list (vlax-get-acad-object)))))))
+  (princ))
+
+(defun vsgn:start-vars ()
+  (vsgn:set-var "FILEDIA" 0)
+  (vsgn:set-var "OSMODE" 0)
+  (vsgn:set-var "PDFIMPORTFILTER" 4) ; Everything except solid fills
+  (vsgn:set-var "PDFIMPORTMODE" 6))  ; Join segments, keep lineweights, no block
+
+(defun vsgn:pdf-end ()
+  (if *vsgn-dcl* (progn (unload_dialog *vsgn-dcl*) (setq *vsgn-dcl* nil)))
+  (command "_.UNDO" "_Back")
+  (vsgn:finish-command)
+  (foreach v *vsgn-vars* (setvar (car v) (cdr v)))
+  (setq *vsgn-vars* nil)
+  (setvar "CMDECHO" *vsgn-echo*))
 
 ;; ---------- Drawing Units ----------
 

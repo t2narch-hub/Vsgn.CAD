@@ -23,7 +23,7 @@ def read_all(text):
         if t == "'":
             v, i = rd(i + 1); return [S('quote'), v], i
         assert t != ')', 'extra )'
-        if t[0] == '"': return t[1:-1].replace('\\n', '\n'), i + 1
+        if t[0] == '"': return re.sub(r'\\(.)', lambda m: '\n' if m[1] == 'n' else m[1], t[1:-1]), i + 1
         for f in (int, float):
             try: return f(t), i + 1
             except ValueError: pass
@@ -105,6 +105,7 @@ class A: pass  # Current state of the mocked application
 LINES = {'a': {0: 'LINE', 8: '0', 410: 'Model'}, 'b': {0: 'LINE', 8: 'K', 410: 'Model'}, 'c': {0: 'LINE', 8: 'Z', 410: 'Model'}}
 def hatch(lay, tab='Model', solid=1, grad=0): return {0: 'HATCH', 8: lay, 410: tab, 70: solid, 450: grad}
 
+PDF, PRESENT = {}, []
 def reset(ins=6, q=(), pre=None, tile=1, ents=LINES, blocks=(), user=()):
     """q: answers to prompts. user: dialog actions in order, as (tile, value)."""
     A.sv = {'INSUNITS': ins, 'CMDECHO': 1, 'CMDACTIVE': 0, 'TILEMODE': tile, 'LUNITS': 4}
@@ -113,7 +114,8 @@ def reset(ins=6, q=(), pre=None, tile=1, ents=LINES, blocks=(), user=()):
     A.sv.update(DIMSTYLE='ISO-25', DIMTXT=2.5, DIMASZ=2.0, DIMSCALE=1.0, DIMLAYER='.', CLAYER='0', DIMDEC=2, DIMTXSTY='Romans', DIMANNO=0, DIMTSZ=0.0, DIMBLK='')
     A.dimstyles = {'ISO-25': {0: 'DIMSTYLE', 2: 'ISO-25', 40: 1.0, 41: 2.0, 140: 2.5, 142: 0.0, 73: 1, 176: 3, 271: 2, 340: ('STYLE', 'Romans')}}
     A.styles = {'Standard': {0: 'STYLE', 2: 'Standard', 40: 0.0, 5: 'AA'}, 'Romans': {0: 'STYLE', 2: 'Romans', 40: 0.0, 5: 'AB'}, 'Fixed': {0: 'STYLE', 2: 'Fixed', 40: 3.0, 5: 'AC'}}
-    A.moved = {}
+    A.sv.update(FILEDIA=1, OSMODE=35, PDFIMPORTFILTER=8, PDFIMPORTMODE=6, MEASUREMENT=0, DWGPREFIX='C:\\\\Work\\\\')
+    A.moved, A.files, A.opened, A.pdf = {}, set(PRESENT), [], PDF
     A.layers = [Lay('0', N, N, T), Lay('K', T, N, T), Lay('Z', N, T, N)]
 
 state = lambda: [(l.Lock, l.Freeze, l.LayerOn) for l in A.layers]
@@ -129,7 +131,7 @@ def ssget(*a):
         return [e for e, d in A.ents.items() if all(d[f[0]] == f[2] for f in a[1])] or None
     return A.inp.pop(0)
 def command(*a):
-    if a[0] == '_.SCALE': A.cmds.append((a, state()))
+    if a and a[0] == '_.SCALE': A.cmds.append((a, state()))
     elif a[0] == '_.-DIMSTYLE':
         A.cmds.append(a)
         if a[1] == '_Restore':
@@ -140,6 +142,11 @@ def command(*a):
             assert a[2] == A.sv['DIMSTYLE'] and a[3] == '_Yes'
             A.dimstyles[a[2]].update({c: ({340: 'STYLE', 342: 'BLOCK'}[c], A.sv[v]) if c in (340, 342) else A.sv[v] for v, c in DIMVARS.items()})
             assert A.sv['DIMTXSTY'] in A.styles
+    elif a and a[0] == '_.-PDFIMPORT':
+        assert A.sv['FILEDIA'] == 0 and A.sv['PDFIMPORTFILTER'] == 4 and A.sv['OSMODE'] == 0
+        A.cmds.append(a); A.ents = {**A.ents, **A.pdf}
+    elif a and a[0] == '_.-WBLOCK': A.cmds.append(a); A.files.add(a[1]); A.saved_units = A.sv['INSUNITS']
+    elif a and a[0] in ('_.UNDO', '_.UCS'): A.cmds.append(a)
     else: raise AssertionError(a)
 def ask(*a): A.out.append(a[-1]); return A.inp.pop(0)
 def tblnext(t, *first):
@@ -147,7 +154,10 @@ def tblnext(t, *first):
     if A.bi < len(A.blocks):
         n, flags, es = A.blocks[A.bi]
         return [[2, '.', n], [70, '.', flags], [-2, '.', next(iter(es), None)]]
-def entnext(e):
+def entnext(e=None):
+    main = list(A.ents)
+    if e is None: return main[0] if main else None
+    if e in main: return main[main.index(e) + 1] if e != main[-1] else None
     for b in A.blocks:
         k = list(b[2])
         if e in k: return k[k.index(e) + 1] if e != k[-1] else None
@@ -187,7 +197,7 @@ F.update({
     'cons': lambda a, b: [a] + (b or []), 'list': lambda *a: list(a), 'length': lambda l: len(l or []),
     'nth': lambda i, l: l[i], 'member': lambda a, l: B(a in (l or [])), 'mapcar': lambda f, l: [call(f, [x]) for x in l],
     'assoc': lambda k, l: next((r for r in l or [] if r[0] == k), None),
-    'strcat': lambda *a: ''.join(a), 'itoa': lambda x: str(int(x)), 'atoi': int, 'strcase': str.upper, 'wcmatch': wcmatch,
+    'strcat': lambda *a: ''.join(a), 'itoa': lambda x: str(int(x)), 'atoi': lambda s: int((re.match(r'\s*[+-]?\d+', s) or ['0'])[0]), 'strcase': str.upper, 'wcmatch': wcmatch,
     'rtos': lambda v, *a: '%.*f' % (a[1] if len(a) > 1 else 4, v),
     'princ': lambda *a: A.out.append(a[0]) if a else None, 'alert': lambda s: A.out.append('ALERT ' + s),
     'getvar': lambda k: A.sv[k], 'setvar': lambda k, v: A.sv.__setitem__(k, v),
@@ -238,6 +248,11 @@ F.update({
     'vlr-command-reactor': lambda d, c: setattr(A, 'reactor', {r[0]: r[2] for r in c}) or 9, 'vlr-remove': lambda r: None})
 class Layers(list):
     def __init__(s): super().__init__(A.layers)
+F.update({
+    'getfiled': lambda *a: A.inp.pop(0), 'getint': ask, 'entlast': lambda: list(A.ents)[-1] if A.ents else None, 'findfile': lambda p: p if p in A.files else None,
+    'vl-filename-directory': lambda p: p.rsplit('\\', 1)[0], 'vl-filename-base': lambda p: p.rsplit('\\', 1)[1].rsplit('.', 1)[0],
+    'vl-string-search': lambda f, s: s.index(f) if f in s else None, 'min': min, 'max': max, '+': lambda a, b: a + b,
+    'vla-get-documents': lambda a: 'docs', 'vla-open': lambda d, p: p, 'vla-activate': lambda p: A.opened.append(p), 'vla-zoomextents': lambda a: None})
 for p in ('Lock', 'Freeze', 'LayerOn'):
     F['vla-get-' + p.lower()] = lambda l, p=p: getattr(l, p)
     F['vla-put-' + p.lower()] = lambda l, v, p=p: setattr(l, p, v)
@@ -324,6 +339,29 @@ def reset(**k): reset_old(**k); A.dimstyles['ISO-25_T5_P2_Closed'] = dict(good);
 run('QUICKDIM', q=[None], user=[('text', '5'), OK]); assert [c[1] for c in A.cmds] == ['_Restore'], A.cmds
 reset = reset_old
 run('QUICKDIM', ents=D, q=[['d2']]); assert not A.cmds
+
+# ---------- PDF to CAD ----------
+def text(t): return {0: 'MTEXT', 1: t, 8: '0', 410: 'Model', 10: [30.0, 30.0, 0.0]}
+def line(x, y): return {0: 'LWPOLYLINE', 8: '0', 410: 'Model', 10: [x, y]}
+SHEET = {'p1': line(0.0, 0.0), 'p2': line(821.0, 574.0)}
+PATH = 'C:\\Plans\\A-101.pdf'
+names = lambda: [c[0] if isinstance(c[0], str) else c[0][0] for c in A.cmds]
+untouched = lambda: A.sv['FILEDIA'] == 1 and A.sv['PDFIMPORTFILTER'] == 8 and A.sv['OSMODE'] == 35 and A.cmds[-1] == ('_.UNDO', '_Back')
+PDF = {**SHEET, 't1': text('SCALE 1 : 100 @ A1'), 't2': text('1:20'), 't3': text('RAMP 1:12'), 't4': text('1:20'), 't5': text('11:30')}
+run('PDF2CAD', q=[PATH, None], user=[OK])
+assert A.tiles['found'] == 'Scale found on the sheet: 1:20, 1:100' and A.tiles['size'].endswith('821 x 574 mm'), A.tiles
+scale = next(c for c in A.cmds if isinstance(c[0], tuple))[0]
+assert scale[-1] == 100 and scale[1] == list(PDF) and A.saved_units == 4 and untouched()
+assert A.opened == ['C:\\Plans\\A-101.dwg'] and names() == ['_.UNDO', '_.UCS', '_.-PDFIMPORT', '_.SCALE', '_.-WBLOCK', '_.UNDO']
+# Page 2, name taken, inches, no scale on the sheet
+PDF = {'p1': line(0.0, 0.0), 'p2': line(33.0, 23.0)}; PRESENT = ['C:\\Plans\\A-101_P2.dwg']
+run('PDF2CAD', q=[PATH, 2], user=[('scale', 'x'), OK, ('scale', '50'), OK])
+assert abs(next(c for c in A.cmds if isinstance(c[0], tuple))[0][-1] - 1270) < 1e-9 and A.opened == ['C:\\Plans\\A-101_P2_2.dwg']
+run('PDF2CAD', q=[PATH, None], user=[CANCEL]); assert not A.opened and '_.-WBLOCK' not in names() and untouched()
+PDF = {'i': {0: 'IMAGE', 10: [0.0, 0.0, 0.0]}}; assert 'scanned' in run('PDF2CAD', q=[PATH, None]) and untouched()
+PDF = {}; assert 'Nothing' in run('PDF2CAD', q=[PATH, None]) and untouched()
+run('PDF2CAD', q=[None]); assert not A.cmds
+assert 'Model tab' in run('PDF2CAD', tile=0)
 
 # ---------- Ribbon, script and icons fit together ----------
 missing = []

@@ -17,6 +17,7 @@ internal static class Program
                 {
                     var icons = new Icons(scale, light);
                     var tag = (light ? "light" : "dark") + "_" + (int)(scale * 100) + "_" + size;
+                    Print("pdf_" + tag, icons.Pdf(size));
                     Print("units_" + tag, icons.Units(size));
                     Print("scale_" + tag, icons.Scale(size));
                     Print("dim_" + tag, icons.Dim(size));

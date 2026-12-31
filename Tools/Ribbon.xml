@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- "|" starts a new line in a button text. The build fills in the version. -->
 <Tools version="dev" script="Vsgn.CAD.lsp">
+  <Panel title="Import">
+    <Button command="PDF2CAD" icon="pdf" text="PDF to|CAD" title="PDF to CAD"
+      summary="Turns a PDF page into a 1:1 drawing without solid fills."
+      details="Works with vector PDFs from CAD or Revit. Reads the scale from the sheet, lets you correct it, then saves a DWG in millimeters next to the PDF and opens it. The current drawing is not changed." />
+  </Panel>
   <Panel title="Units &amp; Scale">
     <Button command="QUICKUNITS" icon="units" text="Drawing|Units" title="Drawing Units"
       summary="Changes the units of the current drawing."

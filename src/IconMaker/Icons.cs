@@ -19,6 +19,15 @@ namespace VsgnCad
             _tick = IconCanvas.Rgb(lightTheme ? 0xFFFFFFu : 0x2F3744u);
         }
 
+        // Sheet with a folded corner turning into line work
+        public ImageSource Pdf(int size) => IconCanvas.Render(size, _scale, c =>
+        {
+            c.Path("M4,3 H14.5 L20,8.5 V26 H4 Z", _main, 1.8, IconCanvas.Fade(_main, 0.18));
+            c.Fill(Red, 1, 11, 15, 18);
+            c.Line(Blue, 2, 12, 23, 24, 23);
+            c.Path("M23,17.5 L31,23 L23,28.5 Z", null, 0, Blue);
+        });
+
         // Swap arrows above a ruler
         public ImageSource Units(int size) => IconCanvas.Render(size, _scale, c =>
         {
