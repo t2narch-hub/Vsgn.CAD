@@ -37,11 +37,11 @@ vsgn_dim : dialog {
 
 vsgn_pdf : dialog {
   label = "PDF to CAD";
-  : text { key = "found"; width = 56; }
+  : text { key = "real"; width = 60; }
+  : text { key = "found"; width = 60; }
   : edit_box { key = "scale"; label = "Drawing scale 1 :"; edit_width = 10; allow_accept = true; }
   : text { key = "size"; width = 56; }
-  : text { value = "If this is smaller than the sheet the scale was made for, correct the scale."; }
   : text { key = "file"; width = 56; }
-  : text { key = "hint"; width = 56; }
+  : text { key = "hint"; width = 66; }
   ok_cancel;
 }

@@ -1,5 +1,6 @@
 """Runs the AutoLISP tools in a small simulator with a mocked AutoCAD.
 It checks the logic and that script, dialogs, ribbon and icons fit together. It is not AutoCAD."""
+import functools
 import math
 import pathlib
 import re
@@ -205,7 +206,7 @@ F.update({
     'sssetfirst': lambda a, b: None, 'ssadd': lambda *a: a[1].append(a[0]) if a else [], 'sslength': len, 'ssname': lambda s, i: s[i],
     '1+': lambda x: x + 1, '1-': lambda x: x - 1, '-': lambda a, b: a - b, '/': lambda a, b: a / b, 'logand': lambda a, b: a & b,
     'equal': lambda a, b, f=0: B(abs(a - b) <= f if f else a == b), 'distance': math.dist, 'trans': lambda p, a, b: p,
-    'entget': lambda e, *apps: [[k, '.', v] for k, v in data(e).items()], 'entnext': entnext, 'tblnext': tblnext,
+    'entget': lambda e, *apps: [[k, *v] if isinstance(v, list) else [k, '.', v] for k, v in data(e).items() if k not in ('more', 'box')] + [[10, *v] for v in data(e).get('more', [])], 'entnext': entnext, 'tblnext': tblnext,
     'tblsearch': lambda t, n: next(([[70, '.', (4 if l.Lock == T else 0) + (1 if l.Freeze == T else 0)]] for l in A.layers if l.n == n), None),
     'load_dialog': load_dialog, 'unload_dialog': lambda i: None, 'new_dialog': new_dialog, 'start_dialog': start_dialog,
     'done_dialog': lambda n: setattr(A, 'res', n), 'set_tile': lambda k, v: A.tiles.__setitem__(key(k), v),
@@ -241,15 +242,18 @@ F.update({
     'vla-get-textheight': size('text'), 'vla-get-arrowheadsize': size('arrow'), 'vla-get-scalefactor': size('scale'), 'vla-get-primaryunitsprecision': size('dec'), 'vla-get-arrowhead1type': size('mark'), 'vla-get-arrowheadtype': size('mark2'),
     'vla-get-textstyles': lambda d: 'styles', 'vla-setfont': lambda st, f, b, i, c, pf: A.styles[st].update(font=f), 'vla-put-height': lambda st, h: A.styles[st].update({40: h}),
     'vla-put-layer': lambda e, n: A.moved.__setitem__(e, n), 'tblobjname': record, 'entmod': entmod, 'entmake': entmake,
-    'subst': lambda new, old, l: [new if x is old else x for x in l], 'append': lambda a, b: a + b, 'reverse': lambda l: l[::-1],
+    'subst': lambda new, old, l: [new if x is old else x for x in l], 'append': lambda a, b: a + b, 'reverse': lambda l: (l or [])[::-1],
     'cons': lambda a, b: [a] + b if isinstance(b, list) else [a] if b is None else [a, '.', b],
-    'substr': lambda s, i, *n: s[i - 1:i - 1 + n[0]] if n else s[i - 1:], 'strlen': len, 'distof': distof, '*': lambda a, b: a * b,
+    'substr': lambda s, i, *n: s[i - 1:i - 1 + n[0]] if n else s[i - 1:], 'strlen': len, 'distof': distof, '*': lambda *a: math.prod(a),
     'vl-string-subst': lambda n, o, s: s.replace(o, n, 1), 'snvalid': lambda n: B(n and not re.search(r'[<>/\\":;?*|,=`]', n)),
     'vlr-command-reactor': lambda d, c: setattr(A, 'reactor', {r[0]: r[2] for r in c}) or 9, 'vlr-remove': lambda r: None})
 class Layers(list):
     def __init__(s): super().__init__(A.layers)
 F.update({
-    'getfiled': lambda *a: A.inp.pop(0), 'getint': ask, 'entlast': lambda: list(A.ents)[-1] if A.ents else None, 'findfile': lambda p: p if p in A.files else None,
+    'getfiled': lambda *a: A.inp.pop(0), 'getint': ask, 'abs': abs, 'float': float, 'eq': lambda a, b: B(a is b or a == b), 'last': lambda l: l[-1],
+    '/': lambda a, *b: math.prod([a] + [1 / x for x in b]) if any(isinstance(x, float) for x in (a, *b)) else a // b[0],
+    '<=': lambda *a: B(all(x <= y for x, y in zip(a, a[1:]))), '>=': lambda a, b: B(a >= b), 'vl-sort': lambda l, f: sorted(l or [], key=functools.cmp_to_key(lambda a, b: -1 if true(call(f, [a, b])) else 1)),
+    'vla-getboundingbox': lambda e, a, b: env.update({a: data(e)['box'][0], b: data(e)['box'][1]}), 'vlax-safearray->list': lambda a: a, 'entlast': lambda: list(A.ents)[-1] if A.ents else None, 'findfile': lambda p: p if p in A.files else None,
     'vl-filename-directory': lambda p: p.rsplit('\\', 1)[0], 'vl-filename-base': lambda p: p.rsplit('\\', 1)[1].rsplit('.', 1)[0],
     'vl-string-search': lambda f, s: s.index(f) if f in s else None, 'min': min, 'max': max, '+': lambda a, b: a + b,
     'vla-get-documents': lambda a: 'docs', 'vla-open': lambda d, p: p, 'vla-activate': lambda p: A.opened.append(p), 'vla-zoomextents': lambda a: None})
@@ -349,10 +353,39 @@ names = lambda: [c[0] if isinstance(c[0], str) else c[0][0] for c in A.cmds]
 untouched = lambda: A.sv['FILEDIA'] == 1 and A.sv['PDFIMPORTFILTER'] == 8 and A.sv['OSMODE'] == 35 and A.cmds[-1] == ('_.UNDO', '_Back')
 PDF = {**SHEET, 't1': text('SCALE 1 : 100 @ A1'), 't2': text('1:20'), 't3': text('RAMP 1:12'), 't4': text('1:20'), 't5': text('11:30')}
 run('PDF2CAD', q=[PATH, None], user=[OK])
-assert A.tiles['found'] == 'Scale found on the sheet: 1:20, 1:100' and A.tiles['size'].endswith('821 x 574 mm'), A.tiles
+assert A.tiles['found'] == 'Scale written on the sheet: 1:20, 1:100' and A.tiles['size'].endswith('821 x 574 mm'), A.tiles
 scale = next(c for c in A.cmds if isinstance(c[0], tuple))[0]
 assert scale[-1] == 100 and scale[1] == list(PDF) and A.saved_units == 4 and untouched()
 assert A.opened == ['C:\\Plans\\A-101.dwg'] and names() == ['_.UNDO', '_.UCS', '_.-PDFIMPORT', '_.SCALE', '_.-WBLOCK', '_.UNDO']
+# Dimensions decide: strings and grids of 8400 / 7200 / 6000 on a sheet printed at half size
+def number(t, x, y, vertical=False):
+    w, h = len(t) * 1.8, 2.5
+    if vertical: w, h = h, w
+    return {**text(t), 'box': ([x - w / 2, y - h / 2, 0.0], [x + w / 2, y + h / 2, 0.0])}
+def sheet(real, written, spans=(8400, 7200, 6000, 8400), noise=True, shift=0.0):
+    d = {**SHEET}
+    if written: d['s'] = text('SCALE 1:%d' % written)
+    x = y = 50.0
+    for i, v in enumerate(spans):
+        length = v / real
+        for k, at in ((0, x), (1, x + length)): d[f'v{i}{k}'] = line2(at, 40.0, at, 300.0)
+        for k, at in ((0, y), (1, y + length)): d[f'h{i}{k}'] = {0: 'LINE', 8: '0', 410: 'Model', 10: [30.0, at, 0.0], 11: [300.0, at, 0.0]}
+        d[f'n{i}'] = number('{\\fArial;%d,%03d}' % divmod(v, 1000), x + length / 2 + shift, 45.0)
+        d[f'm{i}'] = number(str(v), 35.0, y + length / 2, True)
+        x += length; y += length
+    if noise:
+        for i in range(6): d[f'z{i}'] = number(str(2026 + 977 * i), 400.0 + 31 * i, 500.0 - 17 * i)
+        for i in range(40): d[f'w{i}'] = line2(60.0 + 7.3 * i, 20.0, 60.0 + 7.3 * i, 90.0)
+    return d
+def line2(x1, y1, x2, y2): return {0: 'LWPOLYLINE', 8: '0', 410: 'Model', 10: [x1, y1], 'more': [[x2, y2]]}
+got = lambda: next(c for c in A.cmds if isinstance(c[0], tuple))[0][-1]
+for real, written, kw in ((100, 100, {}), (200, 100, {}), (200.24, 100, {}), (50, 0, {}), (141.42, 100, {'shift': 1.0}), (75.3, 0, {})):
+    PDF = sheet(real, written, **kw); run('PDF2CAD', q=[PATH, None], user=[OK])
+    assert abs(got() - real) < real * 1e-4, (real, got(), A.tiles)
+    assert ('differ' in A.tiles['hint']) == (written not in (0, real)), A.tiles
+# Random numbers without matching lines are not trusted
+PDF = {k: v for k, v in sheet(100, 50).items() if k[0] not in 'nmhv'}; run('PDF2CAD', q=[PATH, None], user=[OK])
+assert got() == 50 and 'No readable' in A.tiles['real']
 # Page 2, name taken, inches, no scale on the sheet
 PDF = {'p1': line(0.0, 0.0), 'p2': line(33.0, 23.0)}; PRESENT = ['C:\\Plans\\A-101_P2.dwg']
 run('PDF2CAD', q=[PATH, 2], user=[('scale', 'x'), OK, ('scale', '50'), OK])

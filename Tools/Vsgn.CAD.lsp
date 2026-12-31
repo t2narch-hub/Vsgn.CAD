@@ -96,13 +96,118 @@
     (setq i (1+ i)))
   r)
 
-;; Goes through everything after before: fills ss, scales ((100 . points) ...), lines, and the size
+;; 8400 from "8400", "8,400" or "{\\fArial;8400}", nil when it is no usual dimension in mm
+(defun vsgn:text-number (s / i c n)
+  (while (setq i (vl-string-search ";" s)) (setq s (substr s (+ i 2))))
+  (foreach c '(" " "," "}") (while (vl-string-search c s) (setq s (vl-string-subst "" c s))))
+  (setq i 1 n (> (strlen s) 2))
+  (while (and n (<= i (strlen s)))
+    (setq n (vsgn:digit-p (substr s i 1)) i (1+ i)))
+  (if (and n (< (strlen s) 7) (<= 300 (atoi s) 200000)) (atoi s)))
+
+;; Keeps horizontal pieces as (y x1 x2) in hors and vertical ones as (x y1 y2) in vers
+(defun vsgn:add-piece (a b / dx dy)
+  (setq dx (abs (- (car b) (car a))) dy (abs (- (cadr b) (cadr a))))
+  (cond
+    ((and (> dy 0) (< dx (* dy 0.001)))
+     (setq vers (cons (list (car a) (min (cadr a) (cadr b)) (max (cadr a) (cadr b))) vers)))
+    ((and (> dx 0) (< dy (* dx 0.001)))
+     (setq hors (cons (list (cadr a) (min (car a) (car b)) (max (car a) (car b))) hors)))))
+
+(defun vsgn:add-pieces (kind data / a)
+  (cond
+    ((= kind "LINE") (vsgn:add-piece (cdr (assoc 10 data)) (cdr (assoc 11 data))))
+    ((= kind "LWPOLYLINE")
+     (foreach g data
+       (if (= (car g) 10)
+         (progn (if a (vsgn:add-piece a (cdr g))) (setq a (cdr g))))))))
+
+;; A dimension text as (value along across height positions): positions are the lines that cross
+;; its dimension line, such as extension lines and grid lines
+(defun vsgn:dim-text (item / a b w h x y along across size found)
+  (vla-GetBoundingBox (vlax-ename->vla-object (car item)) 'a 'b)
+  (setq a (vlax-safearray->list a) b (vlax-safearray->list b)
+        w (- (car b) (car a)) h (- (cadr b) (cadr a))
+        x (/ (+ (car a) (car b)) 2.0) y (/ (+ (cadr a) (cadr b)) 2.0))
+  (if (>= w h) (setq along x across y size h) (setq along y across x size w))
+  (foreach p (if (>= w h) vers hors)
+    (if (and (<= (- (cadr p) (* 4 size)) across) (>= (+ (caddr p) (* 4 size)) across))
+      (setq found (cons (car p) found))))
+  (list (cdr item) along across size found (>= w h)))
+
+(defun vsgn:nearest (value positions limit / best)
+  (foreach p positions
+    (if (and (< (abs (- p value)) limit)
+             (or (null best) (< (abs (- p value)) (abs (- best value)))))
+      (setq best p)))
+  best)
+
+;; Largest group of numbers that agree within tol (0.01 = 1%), as (count . average)
+(defun vsgn:agree (numbers tol / best n sum)
+  (foreach a numbers
+    (setq n 0 sum 0.0)
+    (foreach b numbers
+      (if (< (abs (- b a)) (* a tol)) (setq n (1+ n) sum (+ sum b))))
+    (if (or (null best) (> n (car best))) (setq best (cons n (/ sum n)))))
+  best)
+
+;; First guess: neighbours in a dimension string are half of both values apart
+(defun vsgn:string-guess (texts / d near ratios)
+  (foreach a texts
+    (setq near nil)
+    (foreach b texts
+      (setq d (- (cadr b) (cadr a)))
+      (if (and (eq (last a) (last b)) (> d (cadddr a))
+               (< (abs (- (caddr a) (caddr b))) (* 0.6 (cadddr a)))
+               (or (null near) (< d (car near))))
+        (setq near (cons d (car b)))))
+    (if near (setq ratios (cons (/ (+ (car a) (cdr near)) 2.0 (car near)) ratios))))
+  (if ratios (cdr (vsgn:agree ratios 0.02))))
+
+;; Measures every text against the lines around it for a guessed ratio: (agreeing . ratio) or nil
+(defun vsgn:measure (texts guess / half p q ratios best)
+  (foreach a texts
+    (setq half (/ (car a) 2.0 guess)
+          p (vsgn:nearest (- (cadr a) half) (nth 4 a) (cadddr a))
+          q (vsgn:nearest (+ (cadr a) half) (nth 4 a) (cadddr a)))
+    (if (and p q (> q p)) (setq ratios (cons (/ (car a) (- q p)) ratios))))
+  (setq best (if ratios (vsgn:agree ratios 0.001)))
+  ;; At least three, and most of those that could be measured
+  (if (and best (>= (car best) 3) (>= (* 2 (car best)) (length ratios))) best))
+
+(defun vsgn:first (n items / out)
+  (foreach i items (if (> n 0) (setq out (cons i out) n (1- n))))
+  (reverse out))
+
+(defun vsgn:longer (a b) (> (cdr a) (cdr b)))
+
+;; Real scale from the dimensions on the sheet: (dimensions . scale) or nil
+(defun vsgn:dim-scale (/ texts guesses g best try s)
+  (foreach i (vsgn:first 60 (vl-sort nums 'vsgn:longer)) (setq texts (cons (vsgn:dim-text i) texts)))
+  (if (setq g (vsgn:string-guess texts)) (setq guesses (list g)))
+  ;; The scale written on the sheet, also for a sheet printed one or two sizes smaller or larger
+  (foreach i scales
+    (foreach k '(1.0 1.4142 2.0 0.7071 0.5) (setq guesses (cons (* (car i) unit k) guesses))))
+  (foreach i guesses
+    (if (and (setq try (vsgn:measure texts i)) (or (null best) (> (car try) (car best))))
+      (setq best try)))
+  (if best
+    (progn
+      (setq s (/ (cdr best) unit))
+      (foreach n *vsgn-scales* (if (< (abs (- s n)) (* n 0.0005)) (setq s n)))
+      (cons (car best) (float s)))))
+
+;; Goes through everything after before: fills ss, scales ((100 . points) ...), lines, nums, hors,
+;; vers and the size
 (defun vsgn:pdf-scan (before / e data kind n old p)
   (setq ss (ssadd) lines 0 e (if before (entnext before) (entnext)))
   (while e
     (setq data (entget e) kind (cdr (assoc 0 data)))
     (ssadd e ss)
     (if (/= kind "IMAGE") (setq lines (1+ lines)))
+    (vsgn:add-pieces kind data)
+    (if (and (member kind '("TEXT" "MTEXT")) (setq n (vsgn:text-number (cdr (assoc 1 data)))))
+      (setq nums (cons (cons e n) nums)))
     (if (and (member kind '("TEXT" "MTEXT"))
              (setq n (vsgn:text-scale (cdr (assoc 1 data)))))
       (progn
@@ -139,15 +244,20 @@
     (set_tile "hint" "Enter a scale greater than 0, for example 100.")))
 
 ;; Asks for the scale. T when OK was pressed.
-(defun vsgn:pdf-ask (/ best text)
-  (setq best (vsgn:best-scale) text "")
+(defun vsgn:pdf-ask (/ best real text)
+  (setq real (vsgn:dim-scale) best (vsgn:best-scale) text "")
   (if (vsgn:open-dialog "vsgn_pdf")
     (progn
       (foreach s scales (setq text (strcat text (if (= text "") "" ", ") "1:" (itoa (car s)))))
       (set_tile "found"
-        (if best (strcat "Scale found on the sheet: " text)
-          "No scale found on the sheet. Enter it below."))
-      (set_tile "scale" (itoa (if best best 100)))
+        (if best (strcat "Scale written on the sheet: " text) "No scale written on the sheet."))
+      (set_tile "real"
+        (if real
+          (strcat "Measured from " (itoa (car real)) " dimensions: 1:" (vsgn:num (cdr real)))
+          "No readable dimensions. Check the scale and measure one dimension afterwards."))
+      (set_tile "scale" (cond (real (vsgn:num (cdr real))) (best (itoa best)) (T "100")))
+      (if (and real best (> (abs (- (cdr real) best)) (* best 0.001)))
+        (set_tile "hint" "The dimensions differ from the written scale. The dimensions are used."))
       (set_tile "size"
         (strcat "Printed size of the content: " (rtos (* unit (- x2 x1)) 2 0) " x "
                 (rtos (* unit (- y2 y1)) 2 0) " mm"))
@@ -162,7 +272,7 @@
   (if (> (getvar "CMDACTIVE") 0) (command)))
 
 ;; The page is imported here, scaled, written to its own DWG, and undone here again
-(defun c:PDF2CAD (/ *error* pdf page dwg before ss scales lines x1 x2 y1 y2 unit factor done docs)
+(defun c:PDF2CAD (/ *error* pdf page dwg before ss scales lines nums hors vers x1 x2 y1 y2 unit factor done docs)
   (setq *error* vsgn:failed)
   (cond
     ((= 0 (getvar "TILEMODE")) (alert "Switch to the Model tab first."))
@@ -203,7 +313,7 @@
      (vsgn:pdf-end)
      (if done
        (progn
-         (princ (strcat "\nSaved 1:1 in millimeters: " dwg "\nCheck one known dimension."))
+         (princ (strcat "\nSaved 1:1 in millimeters: " dwg "\nMeasure one known dimension to be sure."))
          (setq docs (vla-get-Documents (vlax-get-acad-object)))
          (vla-Activate (vla-Open docs dwg))
          (vl-catch-all-apply 'vla-ZoomExtents (list (vlax-get-acad-object)))))))

@@ -22,7 +22,7 @@ Do not use `C:\ProgramData`; bundles there may not load in AutoCAD 2026.
 
 | Button | Command | What it does |
 |---|---|---|
-| PDF to CAD | `PDF2CAD` | Turns a vector PDF page into a 1:1 DWG in millimeters without solid fills, saved next to the PDF |
+| PDF to CAD | `PDF2CAD` | Turns a vector PDF page into a 1:1 DWG in millimeters without solid fills, saved next to the PDF. The scale is measured from the dimensions on the sheet |
 | Drawing Units | `QUICKUNITS` | Changes the drawing unit, with an option to rescale model space |
 | Scale by 2 Points | `SCALE2P` | Scales objects so that a picked distance matches an exact value |
 | Quick Dim Style | `QUICKDIM` | Sets dimension text size, tick mark and precision (overall scale 1, Arial text in style `VSGN-ARIAL`, aligned, tick, offset and line extensions = text size / 2), saves them as a new current style, and puts the dimensions on layer `VSGN-DIM` |
